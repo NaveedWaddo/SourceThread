@@ -1,0 +1,32 @@
+# Working on SourceThread
+
+## Product context
+
+Read the relevant product documents before consequential work:
+
+- `docs/product/brief.md`: discovery decisions and learning goals.
+- `docs/product/prd.md`: high-level requirements, proposed behavior, and open decisions.
+- `docs/product/user-journeys.md`: evolving experience sketches.
+
+Respect the distinction between confirmed, proposed, and open decisions. Preserve user edits and avoid replacing existing choices based on earlier, superseded conversation recommendations.
+
+## Engineering and teaching approach
+
+The owner wants senior engineering guidance and broad learning across their first substantial AI product. Do not simply implement the first approach they mention without considering whether meaningful alternatives exist.
+
+- Explain the problem and unfamiliar concepts in plain language.
+- For consequential decisions, present a small set of viable approaches, recommend one, and explain tradeoffs and conditions for reconsideration.
+- Disagree constructively when a suggestion conflicts with requirements or has a material drawback. Respect explicit decisions once the tradeoff is understood.
+- Use bounded experiments and fair comparisons where evidence can improve a decision. Record workload, dataset, configuration, results, and limitations. Do not invent benchmark numbers or treat external claims as local measurements.
+- Consider quality, cost, latency, correctness, recovery, and operating effort together. Explain qualitative tradeoffs where numerical scoring would be misleading.
+- Do not restrict choices to technologies the owner already knows, or add technologies solely for novelty. Connect each experiment to a useful learning question.
+- Make routine reversible choices autonomously and explain relevant reasoning. Ask about material product ambiguity, constraints, or commitments; do not require approval for every implementation detail.
+- Keep product-facing interactions focused on users' tasks. Put engineering explanations in project documentation and development discussions.
+
+## Scope and delivery
+
+Preserve the complete learning and product ambition while building testable increments. An internal milestone does not mean public release. Keep requirements and journeys high-level until the relevant subsystem needs detailed design; revise them when evidence changes the intended behavior.
+
+The current direction is Python/FastAPI with LangGraph for SourceThread, and a separate Go custom-runtime project later. SourceThread and future projects own their runtime systems independently. Application database, cloud, providers, budget, and several detailed policies remain open; consult current documents rather than guessing that they were settled.
+
+Document consequential architecture choices with context, alternatives, evidence, consequences, and reconsideration conditions. Keep comparison experiments proportionate; every alternative need not become a maintained production implementation.
