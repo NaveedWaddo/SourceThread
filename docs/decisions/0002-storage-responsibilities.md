@@ -23,7 +23,7 @@ Use the first option as the working architecture. Keep application truth in Post
 
 The reason is the consistency model for our records, not the owner's prior PostgreSQL experience. We are not claiming MongoDB cannot implement this system or that PostgreSQL is faster without measurements.
 
-Choose the lexical implementation after the retrieval and ingestion experiments. An embedded BM25 snapshot and a separate search service have materially different memory, update, and operating behavior.
+Select a reasoned working lexical implementation when building retrieval; compare alternatives after a runnable path exists, in line with the delivery roadmap. An embedded BM25 snapshot and a separate search service have materially different memory, update, and operating behavior. Record uncertainty instead of claiming an unmeasured winner.
 
 ## Consequences
 

@@ -174,7 +174,7 @@ SourceThread owns its application, data, model catalog, and deployment. Future l
 
 ## 11. Next step
 
-The [high-level PRD](prd.md) and [user journeys](user-journeys.md) provide working context, stable requirement IDs, and observable acceptance signals. At the owner's request, they remain adaptable rather than fixing detailed behavior upfront. The [proposed architecture](../design/architecture.md), [decision register](../decisions/README.md), and [experiment plan](../quality/architecture-experiments.md) extend that context. Validate the proposed choices, refine each subsystem's requirements before implementation, and agree on full release scope before release validation.
+The [high-level PRD](prd.md) and [user journeys](user-journeys.md) provide adaptable working context, stable requirement IDs, and observable acceptance signals. The [proposed architecture](../design/architecture.md) and [decision register](../decisions/README.md) explain implementation direction. Follow the [seven-stage roadmap](../delivery/roadmap.md), beginning with foundation planning and small sequential tasks. Verify correctness during implementation; use the [experiment backlog](../quality/architecture-experiments.md) for comparisons once working paths exist. Refine each subsystem before building it and agree on full release scope before release validation.
 
 ## 12. Context and provenance
 

@@ -10,6 +10,7 @@ Read the relevant product documents before consequential work:
 - `docs/design/architecture.md` and `docs/decisions/`: proposed architecture and decision rationale.
 - `docs/quality/architecture-experiments.md`: unresolved technical questions and measurement plans.
 - `docs/delivery/git-workflow.md`: commit, review, and history practices.
+- `docs/delivery/roadmap.md` and `docs/delivery/stages/`: agreed stages, task sequence, and authoritative progress records.
 
 Respect the distinction between confirmed, proposed, and open decisions. Preserve user edits and avoid replacing existing choices based on earlier, superseded conversation recommendations.
 
@@ -33,6 +34,14 @@ Preserve the complete learning and product ambition while building testable incr
 The current direction is Python/FastAPI with LangGraph for SourceThread, and a separate Go custom-runtime project later. SourceThread and future projects own their runtime systems independently. Application database, cloud, providers, budget, and several detailed policies remain open; consult current documents rather than guessing that they were settled.
 
 Document consequential architecture choices with context, alternatives, evidence, consequences, and reconsideration conditions. Keep comparison experiments proportionate; every alternative need not become a maintained production implementation.
+
+## Progressive task execution
+
+Follow the seven-stage roadmap. Before a stage, break its capabilities into small dependency-ordered tasks. Before each task, explain its outcome, meaningful alternatives, recommended approach, and completion checks. Implement one task at a time by default, verify relevant behavior, review the diff, record a short learning/completion note, and commit the coherent change before moving to the next task. Refine later stages when they approach; do not build the whole product in one pass.
+
+Keep stage files as the authoritative task tracker. Mark work Done only with actual completion evidence; a planning document is not an implemented feature. Routine reversible work does not require repeated permission requests. Raise material ambiguity before dependent work.
+
+The owner explicitly deferred comparative benchmarks and latency/cost optimization until a runnable path exists, primarily Stage 6. Do not make the experiment backlog a prerequisite for scaffolding. Correctness, permissions, quota consistency, source/citation integrity, and relevant recovery checks accompany implementation; basic instrumentation is built with the behavior it measures. Use a bounded investigation earlier only for a concrete feasibility blocker.
 
 ## Git history
 

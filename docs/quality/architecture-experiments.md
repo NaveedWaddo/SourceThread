@@ -2,13 +2,15 @@
 
 Date: 8 November 2026
 
-Status: Proposed plan. No experiments have run; no benchmark results are claimed.
+Status: Deferred comparison backlog, primarily for Stage 6. No experiments have run; no benchmark results are claimed.
 
-Related: [Architecture](../design/architecture.md) · [Decision register](../decisions/README.md)
+Related: [Architecture](../design/architecture.md) · [Decision register](../decisions/README.md) · [Delivery roadmap](../delivery/roadmap.md)
 
 ## 1. Method
 
-Experiments answer specific questions before we commit to expensive implementation choices. Start with deterministic mock providers for infrastructure behavior and a small public or synthetic corpus for evidence quality. Add controlled real-provider checks only after account access and spending bounds are established.
+The owner's updated sequence is to implement useful working paths before systematic comparative benchmarks or latency optimization. This register is not a prerequisite for foundation work. Correctness and recovery scenarios inform checks alongside the relevant implementation; broader comparisons run when their subjects exist, primarily in Stage 6. A bounded feasibility investigation is appropriate earlier only when it resolves a concrete blocker.
+
+When comparisons begin, use deterministic mock providers for infrastructure behavior and a small public or synthetic corpus for evidence quality. Add controlled real-provider checks only after account access and spending bounds are established.
 
 Keep corpus hashes, query IDs, expected evidence, model/deployment identifiers, prompts, retrieval settings, hardware, concurrency, dependency versions, and the Git commit. Use the same inputs for competing approaches, separate cold and warm cache conditions, and alternate execution order where provider variability could bias a comparison. Record failures and raw measurements, not only averages.
 
@@ -25,7 +27,7 @@ For stochastic generation, repeat cases and report sample size and variation. Us
 | EXP-05 | Which model/provider integrations meet required behavior? | Compare a small candidate set using the same evidence and rubric; exercise tool calls, streaming, cancellation, quota errors, and partial failure | Capability matrix, model quality, measured latency, usage-report completeness and cost. Choose initial supported entries and fallback policy; do not infer compatibility from provider branding |
 | EXP-06 | Which memory and cache policies improve repeated work safely? | Recent context versus summaries/explicit facts; uncached versus exact and semantic reuse; change source versions and memory between similar questions | Follow-up correctness, stale reuse, leakage checks, hit rate, context size, latency and cost. Incorrect reuse is a failure even if speed improves |
 
-EXP-01 is the first infrastructure uncertainty; EXP-02 is the first AI-quality uncertainty. They inform detailed design together. Other experiments follow their dependencies rather than requiring all features to exist before learning begins.
+EXP-01 identifies correctness scenarios to exercise as admission and run recovery are built; its performance measurements can follow later. EXP-02 compares retrieval approaches once there is an implemented retrieval path. EXP-04 and EXP-05 similarly mix essential implementation checks with later comparisons. Follow the roadmap rather than treating this table's order as a pre-implementation gate.
 
 ## 3. Initial evaluation cases
 

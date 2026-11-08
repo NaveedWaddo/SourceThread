@@ -135,4 +135,4 @@ Update this PRD when experiments change product behavior. Preserve decision rati
 
 ## 10. Next work
 
-Use the [journeys](user-journeys.md) to walk through the product and identify missing behavior. The [proposed architecture](../design/architecture.md) and [initial experiments and evaluation scenarios](../quality/architecture-experiments.md) now provide the next design context. Validate the consequential choices, then detail APIs, schemas, graph state, and screen interactions for each subsystem before building it.
+Use the [journeys](user-journeys.md) and [proposed architecture](../design/architecture.md) as context for the [seven-stage delivery roadmap](../delivery/roadmap.md). Begin with the [Stage 1 foundation tasks](../delivery/stages/01-foundation.md). Detail the relevant contracts and behavior before each implementation task, then implement, verify, review, and record progress. The [experiment register](../quality/architecture-experiments.md) supplies later comparative benchmarks and relevant correctness scenarios; it does not block starting implementation.

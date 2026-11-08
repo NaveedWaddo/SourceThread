@@ -20,7 +20,7 @@ For event delivery, consider SSE plus ordinary HTTP commands or a WebSocket conn
 
 Choose option 2 with SSE event subscriptions. Admission atomically reserves quota and records the run plus durable work. Workers execute the graph and persist ordered event batches, attempt outcomes, and final product records. The stream serves committed events and supports cursor-based replay within a defined retention window.
 
-Start the job feasibility experiment with PostgreSQL-backed work and leases, evaluating a maintained library before writing queue infrastructure. A broker/framework remains a valid alternative. This mechanism schedules graph execution; it does not replace LangGraph's state transitions and checkpoints.
+Start the durable-work implementation with PostgreSQL-backed work and leases, considering a maintained library before writing queue infrastructure. A broker/framework remains a valid alternative. This mechanism schedules graph execution; it does not replace LangGraph's state transitions and checkpoints. Verify correctness during implementation and compare performance after a runnable path exists, following the delivery roadmap.
 
 Use user-scoped idempotency keys, bounded retry policies, worker leases and fencing, explicit cancellation, and reconciliation. Do not claim exactly-once inference or that a checkpoint and product result commit atomically.
 

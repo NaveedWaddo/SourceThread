@@ -4,7 +4,7 @@ Version: 0.1
 
 Date: 8 November 2026
 
-Status: Proposed design for learning, review, and feasibility experiments. No application infrastructure has been implemented or provisioned.
+Status: Proposed design for progressive implementation and later measurement. No application infrastructure has been implemented or provisioned. The [delivery roadmap](../delivery/roadmap.md) governs sequencing; comparative benchmarks are not a prerequisite for starting implementation.
 
 Related: [Brief](../product/brief.md) · [PRD](../product/prd.md) · [User journeys](../product/user-journeys.md) · [Experiments](../quality/architecture-experiments.md) · [Decision register](../decisions/README.md)
 
@@ -214,7 +214,7 @@ Chroma supports metadata filters for queries. We will construct those filters se
 
 **Lexical options:** An embedded BM25 implementation over bounded versioned collection snapshots makes scoring and rebuild behavior easy to study. OpenSearch provides a separately operated search service with BM25-based keyword search. [OpenSearch keyword search](https://docs.opensearch.org/latest/search-plugins/keyword-search/)
 
-Recommend the embedded option for the first retrieval experiment, with strict measured size limits; do not declare it the production choice before measuring memory, refresh time, and concurrent workloads. OpenSearch is the service-based alternative if operational search capabilities or corpus size justify it. SQL full-text retrieval can be another baseline, but do not label it BM25 without verifying the actual implementation.
+Recommend the embedded option as a working retrieval implementation with conservative explicit size limits. Measure memory, refresh time, and concurrent workloads after it runs, before committing to public operating limits. OpenSearch is the service-based alternative if operational search capabilities or corpus size justify it. SQL full-text retrieval can be another baseline, but do not label it BM25 without verifying the actual implementation.
 
 A semantic anchor still needs a compatible representation of a new query. Rules, anchors, rerankers, and agent retries are experiments to measure, not guaranteed improvements. Compare a fixed retrieve-then-answer workflow with the bounded graph using the same cases and evidence permissions.
 
@@ -225,7 +225,7 @@ Keep two responsibilities explicit:
 - **Job infrastructure:** admits work, schedules/claims it, detects abandoned workers, and decides when to retry or resume.
 - **LangGraph execution:** progresses through graph steps and persists the configured checkpoints.
 
-For a first durability experiment, propose PostgreSQL work rows with leases and bounded retries. Consider a mature PostgreSQL-backed job library before implementing queue machinery. A dedicated broker/worker framework is an alternative if throughput, scheduling, or operational needs justify it. Neither option requires a custom replacement for LangGraph.
+For the initial durable-work implementation, propose PostgreSQL work rows with leases and bounded retries. Consider a mature PostgreSQL-backed job library before implementing queue machinery. A dedicated broker/worker framework is an alternative if throughput, scheduling, or operational needs justify it. Neither option requires a custom replacement for LangGraph. Verify correctness while implementing; comparative performance experiments follow a runnable path.
 
 LangGraph offers retry and fault-tolerance mechanisms, while application side effects still need idempotency and treatment of unknown acknowledgements. [Fault tolerance](https://docs.langchain.com/oss/python/langgraph/fault-tolerance)
 
@@ -291,8 +291,8 @@ Measure first progress event separately from first model text, retrieval latency
 | REQ-009–012: chat, models, memory, reports | Run events, model adapter, controlled memory, product result records | Reconnect/replay; context changes; fallback; citation/version checks |
 | REQ-013–014: quotas and recovery | Atomic admission, idempotency, leases, cancellation and reconciliation | Concurrent last-unit admission; duplicate request; crash boundaries |
 | REQ-015–016: feedback and model management | Privacy-aware diagnostics, catalog and versioned evaluations | Model onboarding checks and feedback access tests |
-| NFR-001–008 | Quality, permission, resource, recovery, usability and operational controls | [Architecture experiment plan](../quality/architecture-experiments.md), then implementation-specific tests |
+| NFR-001–008 | Quality, permission, resource, recovery, usability and operational controls | Relevant checks alongside implementation; [comparative experiments](../quality/architecture-experiments.md) once runnable paths exist |
 
-Resolve first: the proposed storage split and worker topology; a small public/synthetic corpus with evaluation questions; durable-run semantics; supported ingestion formats; initial provider access and spend bounds. Then detail one complete source-to-answer path with contracts, schema, and failure cases. The full roadmap retains the broader feature scope.
+Next follow [Stage 1 foundation planning](../delivery/stages/01-foundation.md): define the repository/toolchain, local configuration and dependency boundaries, then scaffold in small tasks. Resolve storage and migration choices before their foundation implementation, ingestion formats before source processing, and durable-run semantics/provider access before conversation execution. Add representative correctness examples with each capability; comparative benchmarking follows implementation. The roadmap preserves the broader feature scope.
 
 The sources above substantiate specific component capabilities. The topology, ownership rules, and policies in this document are our engineering proposals, not prescribed designs from those vendors.
