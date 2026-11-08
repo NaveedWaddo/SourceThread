@@ -135,4 +135,4 @@ Update this PRD when experiments change product behavior. Preserve decision rati
 
 ## 10. Next work
 
-Use the [journeys](user-journeys.md) to walk through the product and identify missing behavior. Then prepare the high-level architecture and initial evaluation scenarios. Detail APIs, schemas, graph state, and screen interactions for each subsystem before building it.
+Use the [journeys](user-journeys.md) to walk through the product and identify missing behavior. The [proposed architecture](../design/architecture.md) and [initial experiments and evaluation scenarios](../quality/architecture-experiments.md) now provide the next design context. Validate the consequential choices, then detail APIs, schemas, graph state, and screen interactions for each subsystem before building it.

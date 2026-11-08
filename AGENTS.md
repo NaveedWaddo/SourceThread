@@ -7,6 +7,9 @@ Read the relevant product documents before consequential work:
 - `docs/product/brief.md`: discovery decisions and learning goals.
 - `docs/product/prd.md`: high-level requirements, proposed behavior, and open decisions.
 - `docs/product/user-journeys.md`: evolving experience sketches.
+- `docs/design/architecture.md` and `docs/decisions/`: proposed architecture and decision rationale.
+- `docs/quality/architecture-experiments.md`: unresolved technical questions and measurement plans.
+- `docs/delivery/git-workflow.md`: commit, review, and history practices.
 
 Respect the distinction between confirmed, proposed, and open decisions. Preserve user edits and avoid replacing existing choices based on earlier, superseded conversation recommendations.
 
@@ -30,3 +33,7 @@ Preserve the complete learning and product ambition while building testable incr
 The current direction is Python/FastAPI with LangGraph for SourceThread, and a separate Go custom-runtime project later. SourceThread and future projects own their runtime systems independently. Application database, cloud, providers, budget, and several detailed policies remain open; consult current documents rather than guessing that they were settled.
 
 Document consequential architecture choices with context, alternatives, evidence, consequences, and reconsideration conditions. Keep comparison experiments proportionate; every alternative need not become a maintained production implementation.
+
+## Git history
+
+The owner wants a clear, useful Git history. Inspect status and existing history, preserve unrelated work, stage explicit reviewed paths, and make focused commits for completed logical changes when working within the authorized task. Record relevant validation. Do not mix exploratory artifacts or private data into product commits. Use short-lived topic branches after the baseline and follow the repository Git workflow. Keep local commits distinct from pushing or merging; do not rewrite published history without explicit authorization.
