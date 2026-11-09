@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: Stage 1 is in progress. S1-01 is complete; S1-02 is implemented and verified locally, awaiting owner review and commit.
+Status: Stage 1 is in progress. S1-01 and S1-02 are complete; S1-03 planning is next. Owner manual checks and hosted CI remain pending.
 
 Related: [PRD](../product/prd.md) · [Journeys](../product/user-journeys.md) · [Architecture](../design/architecture.md) · [Task template](task-template.md) · [Stage 1 tasks](stages/01-foundation.md)
 
@@ -79,6 +79,6 @@ Use the [task template](task-template.md) inside each stage file. Its register h
 
 Completed preparation: product brief, high-level PRD, user journeys, proposed architecture, initial ADRs, experiment backlog, and Git conventions. S1-01 completed the accepted foundation design and ADR-004 on 9 November 2026. S1-02 now supplies separately runnable web/API skeletons, dependency locks, configuration validation, request diagnostics, and local verification.
 
-Stage 1 is In progress: S1-01 is Done and S1-02 is Awaiting review. Stages 2–7 remain Planned. [Stage 1](stages/01-foundation.md) is the only stage decomposed into initial tasks; later stages will be detailed before their work begins.
+Stage 1 is In progress: S1-01 and S1-02 are Done. Stages 2–7 remain Planned. [Stage 1](stages/01-foundation.md) is the only stage decomposed into initial tasks; later stages will be detailed before their work begins.
 
-**Next action: review S1-02 and commit when approved.** Then plan S1-03: isolated local PostgreSQL, migration lifecycle, and readiness. Database setup, browser-to-API integration, and CI are not implemented by the skeleton. Use the [local development guide](../development/local-development.md) to inspect and verify the current result.
+**Next action: plan S1-03**, covering isolated local PostgreSQL, migration lifecycle, and readiness. Database setup, browser-to-API integration, and CI are not implemented by the skeleton. Use the [local development guide](../development/local-development.md) to inspect and verify the current result.

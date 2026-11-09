@@ -2,7 +2,7 @@
 
 Date: 9 November 2026
 
-Status: Accepted design for S1-01 following the owner's approval of the [review plan](../delivery/stages/01-01-foundation-review-plan.md). S1-02 skeletons are implemented and locally verified, awaiting review and commit. Database and later integration contracts remain pending their tasks.
+Status: Accepted design for S1-01 following the owner's approval of the [review plan](../delivery/stages/01-01-foundation-review-plan.md). S1-02 skeletons are committed and locally verified; the owner authorized integration. Database and later integration contracts remain pending their tasks.
 
 Decision: [ADR-004](../decisions/0004-foundation-toolchain-and-development-contracts.md). Progress: [Stage 1](../delivery/stages/01-foundation.md).
 
@@ -181,4 +181,4 @@ No provider requests, cloud provisioning, runtime benchmark, Docker startup, or 
 
 Exact application dependency graphs are resolved in S1-02/S1-03. Providers, credentials, identity integration, cloud, budget, quota edge policies, source formats, checkpoint integration, retrieval deployment, worker scheduling, and production operating limits remain assigned to their owning tasks. Approval of the foundation does not imply accepting those decisions.
 
-Next: review and commit S1-02, then plan S1-03. S1-02 uses HTTPX2 because the resolved Starlette test client prefers it; TypeScript 6 and ESLint 9 satisfy the current lint plugins' declared compatibility. The setup guide records these implementation refinements. Uvicorn's raw access log is disabled so it cannot duplicate application diagnostics with raw query strings.
+Next: plan S1-03. S1-02 uses HTTPX2 because the resolved Starlette test client prefers it; TypeScript 6 and ESLint 9 satisfy the current lint plugins' declared compatibility. The setup guide records these implementation refinements. Uvicorn's raw access log is disabled so it cannot duplicate application diagnostics with raw query strings.

@@ -2,7 +2,7 @@
 
 A private conversational knowledge workspace for investigating documents and web pages, comparing sources, and producing answers and reports with verifiable evidence.
 
-**Status:** S1-02 frontend/API skeletons run locally and have passed their checks; changes are awaiting owner review and commit. There is no deployed product, database integration, or AI behavior yet.
+**Status:** S1-02 is complete: frontend/API skeletons are committed and locally verified, and the owner authorized integration. S1-03 planning is next. Owner manual checks remain pending; there is no deployed product, database integration, or AI behavior yet.
 
 ## Run locally
 

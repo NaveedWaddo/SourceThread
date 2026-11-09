@@ -1,6 +1,6 @@
 # Stage 1 — Implementation Foundation
 
-Stage status: In progress — S1-01 complete; S1-02 implemented and verified locally, awaiting owner review and commit.
+Stage status: In progress — S1-01 and S1-02 complete; S1-03 planning is next.
 
 Date: 8 November 2026
 
@@ -19,7 +19,7 @@ Proposed architecture choices remain proposals until the relevant task records a
 | ID | Task | Depends on | Status |
 | --- | --- | --- | --- |
 | S1-01 | Define foundation layout, toolchain, and development contracts | Current product and architecture documents | Done |
-| S1-02 | Scaffold frontend and backend with configuration and basic health | S1-01 | Awaiting review |
+| S1-02 | Scaffold frontend and backend with configuration and basic health | S1-01 | Done |
 | S1-03 | Establish required local dependencies and migration lifecycle | S1-02 | Planned |
 | S1-04 | Demonstrate a frontend-to-API interaction and failure state | S1-03 | Planned |
 | S1-05 | Configure relevant automated checks and CI | S1-04 | Planned |
@@ -63,7 +63,7 @@ The dependency order is intentionally sequential for learning. Refine task steps
 
 **Learning focus:** Process startup, dependency management, typed configuration, and liveness versus dependency readiness.
 
-**Implementation and verification — 9 November 2026 (awaiting owner review/commit):**
+**Implementation and verification — 9 November 2026 (historical pre-commit record):**
 
 - Added independently managed Next.js and FastAPI projects with exact direct dependencies, generated lockfiles, and placeholder-only environment examples. Installed pinned Node/pnpm/uv in a user-local tools directory and selected uv-managed CPython; existing global tools, Anaconda, and PostgreSQL were left intact.
 - Backend uses a package installed from `src`, an application factory, validated settings, exact liveness JSON, fresh server-generated request IDs, and allowlisted JSON diagnostics. Unknown routes log `unmatched`; raw URLs, query strings, headers, body content, and exception messages are excluded from these diagnostics. Uvicorn access logging is disabled in the startup command.
@@ -75,7 +75,7 @@ The dependency order is intentionally sequential for learning. Refine task steps
 - Learning note: a lockfile records dependency resolution; a frozen reinstall checks reproducibility of that resolution; type checks, tests, build, and live inspection establish different behavior. A successful liveness response says nothing about future database readiness or retrieval quality.
 - Remaining: owner review and commit. No paths staged and no commit, push, merge, database setup, browser/API integration, or CI run performed. The next task is S1-03 after this review cycle. Comparative benchmarks remain deferred.
 
-**Suggested commit:** `feat(foundation): scaffold web and API applications`; include `S1-02` and verification results in the body. Update this task to Done as part of the owner-approved commit operation, after review.
+**Implementation commit:** `3fe4fc1` — `feat(foundation): scaffold web and API applications`, committed and pushed by the owner after review. The owner subsequently authorized the two-PR integration and status correction. Original pre-commit evidence below is retained as history, not current Git status.
 
 **Owner-requested onboarding/verification follow-up — 9 November 2026:**
 
@@ -85,6 +85,10 @@ The dependency order is intentionally sequential for learning. Refine task steps
 - The previously documented local tools directory was absent during this follow-up. Restored the pinned tools locally and added a missing-directory guard to the activation instructions; global installations were preserved. The first frontend check used the older global environment and is not evidence for the pinned toolchain; a pinned rerun is recorded separately below.
 - Recorded script-first verification and no agent browser use unless requested in AGENTS.md. No browser was opened for this follow-up. Documented commit/push/PR/merge recommendations without executing Git mutations.
 - Final frontend aggregate rerun passed ESLint, Next route generation/TypeScript, and production build with Node 24.22.2 and pnpm 12.18.0 explicitly selected. Backend aggregate passed with uv 0.13.7 and Python 3.13.18. Local documentation links and changed/new-file whitespace checks passed. Owner visual checks and fresh-machine reproduction remain pending; all changes remain unstaged and uncommitted.
+
+S1-02 completion update: the owner authorized integration after committing the scaffold. The application checks above passed, and the earlier rendered-page inspection remains recorded evidence. The owner's newer manual checklist is still pending and is not reported as passed. Hosted CI is not configured; no new application tests were needed for this documentation-only status correction. S1-03 has not started.
+
+Integration records: [architecture PR #1](https://github.com/NaveedWaddo/SourceThread/pull/1) and [scaffold PR #2](https://github.com/NaveedWaddo/SourceThread/pull/2). GitHub is authoritative for their current merge state; original commit identities are preserved.
 
 ## 5. S1-03 — Local dependencies and migrations
 

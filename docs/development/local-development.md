@@ -13,9 +13,9 @@ git clone https://github.com/NaveedWaddo/SourceThread.git
 cd SourceThread
 ```
 
-Use a branch containing the implementation you intend to run. S1-02 is currently uncommitted on the owner's machine, so a fresh clone cannot obtain it yet. After the owner commits and publishes the feature branch, a contributor can use `git fetch origin` followed by `git switch --track origin/feat/foundation-scaffold` in a fresh checkout; after merge, use the repository's confirmed default branch. Do not switch branches over unrelated uncommitted work.
+Use `main`, the repository's default integration branch. The owner committed and published S1-02; [scaffold PR #2](https://github.com/NaveedWaddo/SourceThread/pull/2) records its integration. If inspecting that PR before it merges, use its feature branch; after merge, a normal clone of `main` includes the skeleton. Do not switch branches over unrelated uncommitted work.
 
-Once this work is published, a contributor's sequence is: clone → select pinned tools → install locked dependencies → configure only the needed settings → start processes → run checks. Generic commands should work on other platforms with compatible tools, but only Windows has been validated so far; clean-machine reproduction belongs to S1-06.
+A contributor's sequence is: clone → select pinned tools → install locked dependencies → configure only the needed settings → start processes → run checks. Generic commands should work on other platforms with compatible tools, but only Windows has been validated so far; clean-machine reproduction belongs to S1-06.
 
 ## 1. Select the pinned tools
 
@@ -177,26 +177,17 @@ These are dependency compatibility findings, not comparative performance results
 
 ## 7. Review and commit
 
-The changes are intentionally **unstaged and uncommitted**. Inspect tracked edits with `git diff`; new files need opening individually or reviewing in the editor's Source Control view because ordinary `git diff` does not show their contents.
+For future tasks, leave changes unstaged and uncommitted until the owner reviews and explicitly authorizes committing. Inspect tracked edits with `git diff`; new files need opening individually or reviewing in the editor's Source Control view because ordinary `git diff` does not show their contents.
 
-Suggested commit after review: `feat(foundation): scaffold web and API applications`. Include `S1-02` in its body along with verification results. Before committing, update S1-02 from Awaiting review to Done and align the current-status summaries in README/roadmap/stage; keep that update in the same reviewed commit. Stage explicit paths, inspect `git diff --cached`, then commit. The agent must wait for explicit authorization to stage or commit.
+S1-02 was committed and pushed by the owner as `3fe4fc1` (`feat(foundation): scaffold web and API applications`). A follow-up corrects the original pre-commit status notes. The owner separately authorized PR integration; this does not grant automatic commit or publication permission for subsequent tasks.
 
-After review and those status edits, the owner can run these commands (they have **not** been executed by the agent):
+For each subsequent approved task, stage only its reviewed paths, inspect the staged diff, and commit with the task ID and validation in the body. Update the authoritative stage record with actual evidence. For example, the following are inspection commands, not a request to recommit S1-02:
 
 ```powershell
-$reviewedPaths = @(
-    '.gitattributes', '.gitignore', 'AGENTS.md', 'README.md',
-    'apps/backend', 'apps/web',
-    'docs/development/local-development.md',
-    'docs/delivery/git-workflow.md', 'docs/delivery/roadmap.md',
-    'docs/delivery/stages/01-foundation.md', 'docs/delivery/task-template.md',
-    'docs/design/foundation.md'
-)
-git add -- $reviewedPaths
+git status --short
+git diff
 git diff --cached --stat
 git diff --cached
-# Run only after inspecting the staged changes:
-git commit -m "feat(foundation): scaffold web and API applications" -m "S1-02: Add independent Next.js and FastAPI skeletons, locked dependencies, validated settings, liveness, request diagnostics, and setup instructions. Verified frontend lint/types/build, backend Ruff/mypy and 11 tests, locked installs, and live smoke checks."
 ```
 
 If staging reveals an unintended file, unstage that specific path with `git restore --staged -- <path>`; this preserves its working-tree contents. No push is included above.

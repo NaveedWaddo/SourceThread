@@ -29,9 +29,9 @@ Recommend the next Git action at task handoff, but execute commits, pushes, PR c
 5. **Review and merge.** Inspect the PR's actual file/commit list, resolve findings, and check any configured CI. Do not claim CI passed before an observed run; it is not configured in S1-02. Merge only when the result is ready. Preserve a small useful commit series; squash noisy WIP history when appropriate.
 6. **Begin the next task from the updated base.** After the working tree is clean, update the local default branch with a fast-forward pull and create the next topic branch. Do not merge automatically merely to start another task.
 
-Current recommendation: finish S1-02 review, commit it, publish its topic branch, and open a PR. Confirm the base first: locally cached refs show `feat/foundation-scaffold` includes earlier architecture/foundation documentation commits, and `docs/architecture` has unpublished commits relative to its cached remote ref. These cached refs are not a fresh remote-state check. If that documentation has not landed on the default branch, prefer reviewing/merging the documentation PR first, then reviewing the scaffold PR against the updated default branch. Alternatively, explicitly review the combined documentation plus scaffold diff in one PR; do not accidentally merge unseen inherited commits.
+The owner authorized repository alignment on 9 November 2026. `main` is now published and configured as GitHub's default branch. The documentation branch was published through S1-01 and integrated via [PR #1](https://github.com/NaveedWaddo/SourceThread/pull/1). The owner committed/pushed S1-02 as `3fe4fc1`; [PR #2](https://github.com/NaveedWaddo/SourceThread/pull/2) records scaffold integration and this documentation correction. GitHub records the actual merge state; use merge commits to retain the existing meaningful history.
 
-For this task, no commit, fetch, push, PR creation, merge, or hosted CI run has been performed as part of these recommendations.
+After integration, new work branches from updated `main`. S1-03 will use a fresh topic branch for planning; no database implementation is implied by creating it. Old topic branches may be retained until deliberately cleaned up. No hosted CI run is claimed: CI is still planned for S1-05. This one-time authorization does not remove the review-before-commit rule for future implementation tasks.
 
 ## History and repository hygiene
 
@@ -45,6 +45,6 @@ For this task, no commit, fetch, push, PR creation, merge, or hosted CI run has 
 
 ## Current status and next automation
 
-The initial local commit captures the brief, PRD, journeys, and engineering instructions. Architecture and foundation design are recorded separately. S1-02 now has a locally verified application skeleton awaiting owner review and commit; see the authoritative [Stage 1 record](stages/01-foundation.md). Nothing has been deployed.
+The initial commit captures the brief, PRD, journeys, and engineering instructions. Architecture and foundation design are recorded separately. S1-02 is committed and locally verified, with owner-authorized PR integration; see the authoritative [Stage 1 record](stages/01-foundation.md). Nothing has been deployed.
 
 Introduce CI checks with the toolchain and a small useful implementation. Repository branch protection, automated checks, and pull-request rules are not configured merely because this workflow describes them. Choose those settings when the remote workflow is established.
