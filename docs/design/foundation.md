@@ -2,7 +2,7 @@
 
 Date: 9 November 2026
 
-Status: Accepted design for S1-01 following the owner's approval of the [review plan](../delivery/stages/01-01-foundation-review-plan.md). Application implementation and runtime validation are pending S1-02 onward.
+Status: Accepted design for S1-01 following the owner's approval of the [review plan](../delivery/stages/01-01-foundation-review-plan.md). S1-02 skeletons are implemented and locally verified, awaiting review and commit. Database and later integration contracts remain pending their tasks.
 
 Decision: [ADR-004](../decisions/0004-foundation-toolchain-and-development-contracts.md). Progress: [Stage 1](../delivery/stages/01-foundation.md).
 
@@ -16,7 +16,7 @@ Application behavior and authorization remain in Python. The frontend may proxy 
 
 ## 2. Version baseline
 
-The following are selected implementation targets, verified against release metadata on 9 November 2026. They have not been installed or tested together. Package resolution and runtime verification belong to S1-02; database setup belongs to S1-03.
+The following targets were selected using release metadata on 9 November 2026. S1-02 installed and verified the frontend/backend toolchain with actual lockfiles; see the [implementation record](../delivery/stages/01-foundation.md) and [setup guide](../development/local-development.md). PostgreSQL and migration dependencies remain uninstalled for this project until S1-03.
 
 | Component | Selected baseline | How it will be recorded |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ The following are selected implementation targets, verified against release meta
 | uv | 0.13.7 | Backend `required-version` and documented local/CI selection |
 | Python package build | Hatchling | Versioned build-system requirement selected and checked in S1-02 |
 | FastAPI/Uvicorn, Pydantic Settings | Stable compatible versions resolved in S1-02 | Direct dependencies and `uv.lock` |
-| Ruff, mypy, pytest, HTTPX | Development dependencies resolved in S1-02 as needed | Backend dependency group and lockfile; checks standardized in S1-05 |
+| Ruff, mypy, pytest, HTTPX2 | Development dependencies resolved in S1-02 | Backend dependency group and lockfile; checks standardized in S1-05 |
 | PostgreSQL | 18.6, official `18.6-bookworm` image | Tag and manifest digest in S1-03 Compose configuration |
 | SQLAlchemy, Psycopg, Alembic | SQLAlchemy 2.x, Psycopg 3, compatible stable Alembic | Exact versions resolved/locked when introduced in S1-03 |
 
@@ -144,25 +144,29 @@ Health routes report process/dependency state, not answer quality, access-policy
 
 ## 8. Developer commands to implement
 
-Commands below are contracts for future files, not commands executed during S1-01. All run from the repository root unless stated otherwise.
+Commands below run from the repository root. S1-02 web/backend commands are verified; database and migration commands remain contracts for S1-03. None were executed during S1-01.
 
 | Action | Command |
 | --- | --- |
 | Frontend reproducible install | `pnpm --dir apps/web install --frozen-lockfile` |
 | Frontend development | `pnpm --dir apps/web dev` (script binds localhost:3000) |
 | Backend reproducible install | `uv sync --project apps/backend --locked` |
-| API development | `uv run --project apps/backend uvicorn sourcethread.main:app --reload --host 127.0.0.1 --port 8000` |
+| API development | `uv run --project apps/backend uvicorn sourcethread.main:app --reload --reload-dir apps/backend/src --host 127.0.0.1 --port 8000 --no-access-log` |
 | Start database | `docker compose --env-file infra/.env -f infra/compose.yaml up -d db` |
 | Apply migrations | `uv run --project apps/backend alembic -c apps/backend/alembic.ini upgrade head` |
 | Inspect migration revision | `uv run --project apps/backend alembic -c apps/backend/alembic.ini current` |
 | Stop database, retain volume | `docker compose --env-file infra/.env -f infra/compose.yaml stop db` |
 | Frontend static/build checks | `pnpm --dir apps/web lint`, `pnpm --dir apps/web typecheck`, `pnpm --dir apps/web build` |
+| Frontend aggregate checks | `pnpm --dir apps/web check` (or `check:quick` without the build) |
+| Backend aggregate checks | `uv run --project apps/backend --locked python apps/backend/scripts/check.py` |
 | Backend lint | `uv run --project apps/backend ruff check --config apps/backend/pyproject.toml apps/backend` |
 | Backend format check | `uv run --project apps/backend ruff format --check --config apps/backend/pyproject.toml apps/backend` |
-| Backend type check | `uv run --project apps/backend mypy --config-file apps/backend/pyproject.toml apps/backend/src` |
+| Backend type check | `uv run --project apps/backend mypy --config-file apps/backend/pyproject.toml apps/backend/src apps/backend/scripts` |
 | Backend behavior checks | `uv run --project apps/backend pytest -c apps/backend/pyproject.toml apps/backend/tests` |
 
 Initial lockfile generation is separate from frozen installation. Implement dependency manifests and generate locks in S1-02; do not claim the locked commands work before locks exist. Explicit configuration paths prevent project-specific settings from being lost when a command runs at the repository root.
+
+Owner preference recorded during the S1-02 follow-up: use scripted verification by default, and provide manual browser checks for the owner. Do not perform browser inspection/automation unless explicitly requested. Aggregate commands are implemented now; hosted CI remains S1-05 work.
 
 ## 9. Verification responsibilities
 
@@ -177,4 +181,4 @@ No provider requests, cloud provisioning, runtime benchmark, Docker startup, or 
 
 Exact application dependency graphs are resolved in S1-02/S1-03. Providers, credentials, identity integration, cloud, budget, quota edge policies, source formats, checkpoint integration, retrieval deployment, worker scheduling, and production operating limits remain assigned to their owning tasks. Approval of the foundation does not imply accepting those decisions.
 
-Next: S1-02 is Ready for its own small implementation plan and execution instruction. This completed design task does not itself scaffold the application.
+Next: review and commit S1-02, then plan S1-03. S1-02 uses HTTPX2 because the resolved Starlette test client prefers it; TypeScript 6 and ESLint 9 satisfy the current lint plugins' declared compatibility. The setup guide records these implementation refinements. Uvicorn's raw access log is disabled so it cannot duplicate application diagnostics with raw query strings.

@@ -38,12 +38,20 @@ Document consequential architecture choices with context, alternatives, evidence
 
 ## Progressive task execution
 
-Follow the seven-stage roadmap. Before a stage, break its capabilities into small dependency-ordered tasks. Before each task, explain its outcome, meaningful alternatives, recommended approach, and completion checks. Implement one task at a time by default, verify relevant behavior, review the diff, record a short learning/completion note, and commit the coherent change before moving to the next task. Refine later stages when they approach; do not build the whole product in one pass.
+Follow the seven-stage roadmap. Before a stage, break its capabilities into small dependency-ordered tasks. Before each task, explain its outcome, meaningful alternatives, recommended approach, and completion checks. Implement one task at a time by default, verify relevant behavior, review the diff, and record a short learning/completion note. Leave changes uncommitted for owner review; suggest a focused commit and commit only when the owner explicitly asks. Refine later stages when they approach; do not build the whole product in one pass.
 
 Keep stage files as the authoritative task tracker. Mark work Done only with actual completion evidence; a planning document is not an implemented feature. Routine reversible work does not require repeated permission requests. Raise material ambiguity before dependent work.
 
 The owner explicitly deferred comparative benchmarks and latency/cost optimization until a runnable path exists, primarily Stage 6. Do not make the experiment backlog a prerequisite for scaffolding. Correctness, permissions, quota consistency, source/citation integrity, and relevant recovery checks accompany implementation; basic instrumentation is built with the behavior it measures. Use a bounded investigation earlier only for a concrete feasibility blocker.
 
-## Git history
+## Verification and developer onboarding
 
-The owner wants a clear, useful Git history. Inspect status and existing history, preserve unrelated work, stage explicit reviewed paths, and make focused commits for completed logical changes when working within the authorized task. Record relevant validation. Do not mix exploratory artifacts or private data into product commits. Use short-lived topic branches after the baseline and follow the repository Git workflow. Keep local commits distinct from pushing or merging; do not rewrite published history without explicit authorization.
+Prefer scripted checks and concise output to conserve the owner's token budget. Do not launch browsers, perform visual inspection, or run browser automation unless the owner explicitly requests it. Give the owner a short manual checklist for UI behavior and record those checks as pending until they report results. Do not claim lint, type checks, builds, or API tests prove visual behavior.
+
+Use the existing frontend and backend check entry points; rerun relevant failing checks after fixes and broader checks only when warranted. Preserve meaningful correctness/recovery tests. CI should reuse these commands when introduced in S1-05. Keep the root README as the entry point, shared setup in `docs/development/local-development.md`, and concise component READMEs linking to it; avoid duplicating full installation instructions. Add working database setup instructions with S1-03.
+
+## Git history and publication
+
+The owner wants to review changes before committing (explicit instruction during S1-02). Inspect status and existing history, preserve unrelated work, and leave changes unstaged and uncommitted unless the owner asks otherwise. Suggest a commit message and exact paths after verification. The owner may commit personally or explicitly ask the agent to commit; ordinary implementation approval is not commit authorization. Record relevant validation. Do not mix exploratory artifacts or private data into product commits. Use short-lived topic branches after the baseline and follow the repository Git workflow. Keep local commits distinct from pushing or merging; do not rewrite published history without explicit authorization.
+
+With each completed task, recommend whether to push the topic branch, open/update a PR, and merge, and explain any prerequisite. A suggestion is not execution authorization; do not push, create a PR, or merge merely because implementation was approved.

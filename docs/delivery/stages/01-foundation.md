@@ -1,6 +1,6 @@
 # Stage 1 — Implementation Foundation
 
-Stage status: In progress — S1-01 design complete; application implementation has not started.
+Stage status: In progress — S1-01 complete; S1-02 implemented and verified locally, awaiting owner review and commit.
 
 Date: 8 November 2026
 
@@ -19,7 +19,7 @@ Proposed architecture choices remain proposals until the relevant task records a
 | ID | Task | Depends on | Status |
 | --- | --- | --- | --- |
 | S1-01 | Define foundation layout, toolchain, and development contracts | Current product and architecture documents | Done |
-| S1-02 | Scaffold frontend and backend with configuration and basic health | S1-01 | Ready |
+| S1-02 | Scaffold frontend and backend with configuration and basic health | S1-01 | Awaiting review |
 | S1-03 | Establish required local dependencies and migration lifecycle | S1-02 | Planned |
 | S1-04 | Demonstrate a frontend-to-API interaction and failure state | S1-03 | Planned |
 | S1-05 | Configure relevant automated checks and CI | S1-04 | Planned |
@@ -59,11 +59,32 @@ The dependency order is intentionally sequential for learning. Refine task steps
 
 **Plan:** Create the selected project structures and dependency lockfiles; add configuration validation and placeholder-only environment examples; implement an application liveness response; display an honest starter UI; record basic structured request identifiers without private content.
 
-**Completion checks:** Both processes start using documented commands; backend liveness responds; missing required configuration produces a useful error; no provider call is needed to run the skeleton. Run the relevant build/static checks.
+**Completion checks:** Both processes start using documented commands; backend liveness responds; invalid configuration produces a useful sanitized error; no provider call is needed to run the skeleton. No setting is required yet: safe defaults are intentional. Database configuration becomes required in S1-03. Run the relevant build/static checks.
 
 **Learning focus:** Process startup, dependency management, typed configuration, and liveness versus dependency readiness.
 
-**Evidence:** Not started.
+**Implementation and verification — 9 November 2026 (awaiting owner review/commit):**
+
+- Added independently managed Next.js and FastAPI projects with exact direct dependencies, generated lockfiles, and placeholder-only environment examples. Installed pinned Node/pnpm/uv in a user-local tools directory and selected uv-managed CPython; existing global tools, Anaconda, and PostgreSQL were left intact.
+- Backend uses a package installed from `src`, an application factory, validated settings, exact liveness JSON, fresh server-generated request IDs, and allowlisted JSON diagnostics. Unknown routes log `unmatched`; raw URLs, query strings, headers, body content, and exception messages are excluded from these diagnostics. Uvicorn access logging is disabled in the startup command.
+- Added an honest static frontend explaining the intended workspace; future capabilities are labelled as planned. No pretend upload, chat, or backend connectivity controls.
+- Passed frozen pnpm installation and locked uv synchronization; frontend lint, generated route types/TypeScript checks, and production build; backend Ruff lint/format checks, strict mypy, and **11 tests** without warnings. Exact commands are in the [development guide](../../development/local-development.md).
+- Tests cover settings defaults and precedence, deterministic dotenv selection, sanitized invalid startup, liveness/readiness distinction, concurrent request-ID uniqueness, content-free diagnostics, safe 500 responses, and independently configured app factories.
+- Started both development processes and observed frontend HTTP 200 and exact backend HTTP 200 liveness JSON with `X-Request-ID` and `Cache-Control: no-store`. Inspected the rendered starter page in the browser, including its heading, planned capabilities, and footer at the available narrow viewport.
+- Compatibility findings: TypeScript 6.0.3 and ESLint 9.39.5 fit the resolved lint plugins; latest major releases were outside some peer ranges. Switched the test dependency from HTTPX to HTTPX2 2.16.0 after the resolved Starlette test client warned about the legacy fallback. No peer constraints were bypassed. Next.js generated its local framework instruction file, retained under `apps/web/AGENTS.md`.
+- Learning note: a lockfile records dependency resolution; a frozen reinstall checks reproducibility of that resolution; type checks, tests, build, and live inspection establish different behavior. A successful liveness response says nothing about future database readiness or retrieval quality.
+- Remaining: owner review and commit. No paths staged and no commit, push, merge, database setup, browser/API integration, or CI run performed. The next task is S1-03 after this review cycle. Comparative benchmarks remain deferred.
+
+**Suggested commit:** `feat(foundation): scaffold web and API applications`; include `S1-02` and verification results in the body. Update this task to Done as part of the owner-approved commit operation, after review.
+
+**Owner-requested onboarding/verification follow-up — 9 November 2026:**
+
+- Added short frontend/backend READMEs linked to one canonical setup guide, root-level discovery links, contributor checkout guidance, and an explicit PostgreSQL-not-yet-implemented section. The guide includes an owner-run visual/startup checklist; current owner verification is pending.
+- Added frontend `check:quick` and `check` scripts, and a dependency-free Python backend check runner. They reuse existing tools, stop on failure, and are suitable entry points for later CI. This refines S1-02's developer experience; it does not complete S1-05 or add a hosted workflow.
+- The backend runner initially stopped correctly on a Ruff import-classification failure. Declared `sourcethread` as first-party explicitly and normalized the two test import groups so repository-root and backend-root execution agree. Ruff lint/format, mypy (including the runner), and all 11 tests then passed; a repository-root Ruff invocation also passed.
+- The previously documented local tools directory was absent during this follow-up. Restored the pinned tools locally and added a missing-directory guard to the activation instructions; global installations were preserved. The first frontend check used the older global environment and is not evidence for the pinned toolchain; a pinned rerun is recorded separately below.
+- Recorded script-first verification and no agent browser use unless requested in AGENTS.md. No browser was opened for this follow-up. Documented commit/push/PR/merge recommendations without executing Git mutations.
+- Final frontend aggregate rerun passed ESLint, Next route generation/TypeScript, and production build with Node 24.22.2 and pnpm 12.18.0 explicitly selected. Backend aggregate passed with uv 0.13.7 and Python 3.13.18. Local documentation links and changed/new-file whitespace checks passed. Owner visual checks and fresh-machine reproduction remain pending; all changes remain unstaged and uncommitted.
 
 ## 5. S1-03 — Local dependencies and migrations
 
