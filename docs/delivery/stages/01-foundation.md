@@ -1,6 +1,6 @@
 # Stage 1 — Implementation Foundation
 
-Stage status: Planned
+Stage status: In progress — S1-01 design complete; application implementation has not started.
 
 Date: 8 November 2026
 
@@ -18,8 +18,8 @@ Proposed architecture choices remain proposals until the relevant task records a
 
 | ID | Task | Depends on | Status |
 | --- | --- | --- | --- |
-| S1-01 | Define foundation layout, toolchain, and development contracts | Current product and architecture documents | Planned |
-| S1-02 | Scaffold frontend and backend with configuration and basic health | S1-01 | Planned |
+| S1-01 | Define foundation layout, toolchain, and development contracts | Current product and architecture documents | Done |
+| S1-02 | Scaffold frontend and backend with configuration and basic health | S1-01 | Ready |
 | S1-03 | Establish required local dependencies and migration lifecycle | S1-02 | Planned |
 | S1-04 | Demonstrate a frontend-to-API interaction and failure state | S1-03 | Planned |
 | S1-05 | Configure relevant automated checks and CI | S1-04 | Planned |
@@ -31,7 +31,7 @@ The dependency order is intentionally sequential for learning. Refine task steps
 
 **Outcome:** A concise foundation design supplies enough decisions to scaffold without guessing.
 
-**Review proposal:** [Detailed S1-01 plan](01-01-foundation-review-plan.md), prepared on 9 November 2026. The owner requested review and a subsequent instruction before implementation. Task status remains Planned; no toolchain or storage recommendation is accepted merely by drafting this proposal.
+**Review and decision:** The owner approved the [S1-01 proposal](01-01-foundation-review-plan.md) on 9 November 2026. The current contract is the [accepted foundation design](../../design/foundation.md), with scoped acceptance in [ADR-004](../../decisions/0004-foundation-toolchain-and-development-contracts.md). This completes a design task, not the application skeleton.
 
 **Plan:**
 
@@ -45,7 +45,13 @@ The dependency order is intentionally sequential for learning. Refine task steps
 
 **Learning focus:** Repository boundaries, configuration, reproducibility, migrations, and why development topology differs from production deployment.
 
-**Evidence:** Preparatory read-only inventory and official documentation review are recorded in the linked proposal. Final design, decision acceptance, and implementation are pending owner review; this is not task completion.
+**Completion evidence — 9 November 2026:**
+
+- Recorded owner approval and finalized repository layout, toolchain, local configuration/routing, database/migration ownership, health responses, and explicit root-invoked commands.
+- Verified selected runtime/tool versions through official release/registry metadata, managed Windows Python build availability, and the PostgreSQL image tag/manifest. No installers or application dependencies were run.
+- Checked local Markdown links, code fences, requirement references, stage task/detail consistency, and Git whitespace; reviewed the documentation diff. Validation is recorded in the task's completion commit, identified by `S1-01` in its body.
+- Kept application setup, actual dependency resolution, Docker startup, migrations, and runtime checks pending in S1-02 onward. The local Docker engine was unavailable during discovery.
+- Learning note: a runtime version declaration, a package lockfile, and a successful runtime check establish different things. Explicit interpreter selection avoids accidentally building against the existing Anaconda environment. Liveness, readiness, and migration application are separate responsibilities.
 
 ## 4. S1-02 — Scaffold application processes
 

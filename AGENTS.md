@@ -8,6 +8,7 @@ Read the relevant product documents before consequential work:
 - `docs/product/prd.md`: high-level requirements, proposed behavior, and open decisions.
 - `docs/product/user-journeys.md`: evolving experience sketches.
 - `docs/design/architecture.md` and `docs/decisions/`: proposed architecture and decision rationale.
+- `docs/design/foundation.md`: accepted S1-01 implementation contracts and version baseline; use this instead of the historical review proposal for current foundation choices.
 - `docs/quality/architecture-experiments.md`: unresolved technical questions and measurement plans.
 - `docs/delivery/git-workflow.md`: commit, review, and history practices.
 - `docs/delivery/roadmap.md` and `docs/delivery/stages/`: agreed stages, task sequence, and authoritative progress records.
@@ -31,7 +32,7 @@ The owner wants senior engineering guidance and broad learning across their firs
 
 Preserve the complete learning and product ambition while building testable increments. An internal milestone does not mean public release. Keep requirements and journeys high-level until the relevant subsystem needs detailed design; revise them when evidence changes the intended behavior.
 
-The current direction is Python/FastAPI with LangGraph for SourceThread, and a separate Go custom-runtime project later. SourceThread and future projects own their runtime systems independently. Application database, cloud, providers, budget, and several detailed policies remain open; consult current documents rather than guessing that they were settled.
+The current direction is Python/FastAPI with LangGraph for SourceThread, and a separate Go custom-runtime project later. SourceThread and future projects own their runtime systems independently. S1-01 accepted Next.js/TypeScript/pnpm, Python/FastAPI/uv, PostgreSQL application storage, SQLAlchemy/Psycopg/Alembic and the local development contracts in ADR-004. Cloud, providers, budget, checkpoint integration, retrieval deployment and several detailed policies remain open; consult current documents rather than guessing that they were settled. Acceptance of a design does not claim runtime validation.
 
 Document consequential architecture choices with context, alternatives, evidence, consequences, and reconsideration conditions. Keep comparison experiments proportionate; every alternative need not become a maintained production implementation.
 

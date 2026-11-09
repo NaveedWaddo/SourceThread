@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: Agreed working approach; stage outcomes are planned, implementation has not started.
+Status: Agreed working approach; Stage 1 is in progress with S1-01 design complete. Application implementation has not started.
 
 Related: [PRD](../product/prd.md) · [Journeys](../product/user-journeys.md) · [Architecture](../design/architecture.md) · [Task template](task-template.md) · [Stage 1 tasks](stages/01-foundation.md)
 
@@ -76,8 +76,8 @@ Use the [task template](task-template.md) inside each stage file. Its register h
 
 ## 6. Current progress and next action
 
-Completed preparation: product brief, high-level PRD, user journeys, proposed architecture, initial ADRs, experiment backlog, and Git conventions. This is documentation progress, not a running product.
+Completed preparation: product brief, high-level PRD, user journeys, proposed architecture, initial ADRs, experiment backlog, and Git conventions. S1-01 also completed the accepted foundation design and ADR-004 on 9 November 2026. This is design/documentation progress, not a running product.
 
-All seven implementation stages are currently Planned. [Stage 1](stages/01-foundation.md) is the only stage decomposed into initial tasks; later stages will be detailed before their work begins.
+Stage 1 is In progress: S1-01 is Done and S1-02 is Ready. Stages 2–7 remain Planned. [Stage 1](stages/01-foundation.md) is the only stage decomposed into initial tasks; later stages will be detailed before their work begins.
 
-**Next task: S1-01 — agree the foundation layout, toolchain, and development contracts.** It prepares a small, reviewable implementation plan. Scaffolding follows as S1-02. Neither task is implemented by creating this roadmap.
+**Next task: S1-02 — scaffold the frontend and backend**, using the [accepted foundation design](../design/foundation.md). S1-01 completed design and decision records following owner approval on 9 November 2026. No application skeleton exists yet; S1-02 remains a separate task.

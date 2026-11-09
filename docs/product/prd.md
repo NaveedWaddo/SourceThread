@@ -120,7 +120,7 @@ Do not require the owner to choose every implementation detail. Explain and proc
 | Conversation persistence, report export, source-version references | Designing history and report storage |
 | Memory consent, deletion, retention, provider data handling | Implementing durable memory and public data flows |
 | Initial providers, models, availability, spending limits | Running paid integration experiments |
-| Database, checkpoint store, background work, lexical index, deployment | Architecture decisions and feasibility work |
+| Checkpoint store, background work, lexical index, deployment | Owning architecture/implementation tasks; PostgreSQL application storage and its foundation tooling were accepted in ADR-004 on 9 November 2026 |
 | Expected load and measurable release targets | Performance planning and release validation |
 
 Time availability, monthly budget, and completion date remain open. We can progress with documentation and local design while resolving each dependency at the appropriate time.

@@ -2,7 +2,7 @@
 
 Date: 9 November 2026
 
-Status: Draft awaiting owner review. Recommendations below are not accepted architecture decisions yet. No application files, dependencies, containers, databases, or CI workflows were created for this proposal.
+Status: Approved by the owner on 9 November 2026; retained as the historical review proposal. The [accepted foundation design](../../design/foundation.md) and [ADR-004](../../decisions/0004-foundation-toolchain-and-development-contracts.md) are authoritative for current choices. Wording below describes the original proposal and review boundary, not a remaining approval request. No application was scaffolded in this design task.
 
 Task record: [Stage 1](01-foundation.md) · Context: [Architecture](../../design/architecture.md) · [Roadmap](../roadmap.md)
 

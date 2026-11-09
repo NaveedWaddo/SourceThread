@@ -134,8 +134,8 @@ These choices carry forward the latest discussions; they are not all confirmed b
 | Backend                       | Python with FastAPI                                                                                                |
 | Orchestration                 | LangGraph for this project; application-specific retrieval, tools, routing, and policies remain our responsibility |
 | Retrieval                     | ChromaDB plus a lexical retrieval component; detailed design and comparison experiments remain ahead               |
-| Frontend                      | Next.js/TypeScript was previously recommended; formal confirmation belongs in architecture decisions               |
-| Application database          | Undecided; prior discussion of MongoDB and PostgreSQL did not settle the choice                                    |
+| Frontend                      | Next.js/TypeScript with pnpm; accepted in ADR-004 on 9 November 2026; implementation pending |
+| Application database          | PostgreSQL with SQLAlchemy/Psycopg and Alembic; accepted in ADR-004 on 9 November 2026; implementation pending |
 | Checkpoint and memory storage | Undecided; distinguish graph execution state, product records, and longer-term memory in the design                |
 | Models and serving providers  | Undecided; use clear integration boundaries and verify each provider's capabilities                                |
 | Hosting and cloud             | Undecided                                                                                                          |

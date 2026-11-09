@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: Proposed
+Status: Proposed for the complete storage topology. The PostgreSQL application-store choice and SQLAlchemy/Psycopg/Alembic foundation were accepted on 9 November 2026 in [ADR-004](0004-foundation-toolchain-and-development-contracts.md). Other choices in this record remain proposed unless separately confirmed.
 
 ## Context
 

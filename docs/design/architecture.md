@@ -6,6 +6,8 @@ Date: 8 November 2026
 
 Status: Proposed design for progressive implementation and later measurement. No application infrastructure has been implemented or provisioned. The [delivery roadmap](../delivery/roadmap.md) governs sequencing; comparative benchmarks are not a prerequisite for starting implementation.
 
+Update, 9 November 2026: [ADR-004](../decisions/0004-foundation-toolchain-and-development-contracts.md) accepts the foundation layout/toolchain, PostgreSQL application store and local development contracts. The [foundation design](foundation.md) is authoritative for those choices. Other proposed system behaviors below remain subject to their owning tasks; no runtime validation is implied.
+
 Related: [Brief](../product/brief.md) · [PRD](../product/prd.md) · [User journeys](../product/user-journeys.md) · [Experiments](../quality/architecture-experiments.md) · [Decision register](../decisions/README.md)
 
 ## 1. Recommendation and scope
@@ -14,7 +16,7 @@ Build SourceThread as one application with a Next.js interface and a modular Pyt
 
 Propose PostgreSQL for application records and persistent graph checkpoints, object storage for source files and extracted artifacts, ChromaDB for dense retrieval, and a separate lexical retrieval implementation. Preserve Redis as a candidate for rate limiting, caching, and event notification; it is not the authoritative record of conversations or daily usage.
 
-This is a recommended topology, not a finalized technology shopping list. Python/FastAPI, LangGraph, Chroma exploration, independent project ownership, and the complete learning objective carry forward earlier direction. PostgreSQL, process layout, queue mechanism, frontend, and storage layout are recommendations. Exact providers, cloud, libraries, limits, and sizing remain open.
+This is a recommended full-system topology. Python/FastAPI, LangGraph, Chroma exploration, independent project ownership, and the complete learning objective carry forward earlier direction. The foundation layout, frontend and PostgreSQL application authority are now accepted through ADR-004. Detailed worker scheduling, checkpoint and index storage layout, providers, cloud, libraries outside the foundation, limits, and sizing remain open or proposed.
 
 The architecture supports private collections, source ingestion, cited conversation, bounded web investigation, model choice, memory, reports, usage control, and observable recovery. It does not introduce team sharing, external write tools, or a shared backend dependency on another project.
 
