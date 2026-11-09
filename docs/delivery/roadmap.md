@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: Agreed working approach; Stage 1 is in progress with S1-01 design complete. Application implementation has not started.
+Status: Stage 1 is in progress. S1-01 and S1-02 are complete; S1-03 planning is next. Owner manual checks and hosted CI remain pending.
 
 Related: [PRD](../product/prd.md) · [Journeys](../product/user-journeys.md) · [Architecture](../design/architecture.md) · [Task template](task-template.md) · [Stage 1 tasks](stages/01-foundation.md)
 
@@ -50,7 +50,7 @@ The [experiment register](../quality/architecture-experiments.md) remains a back
 2. **Explain and plan:** Break the work down if it is still too large. Explain meaningful options, recommend a path, and identify failure cases and checks. Resolve material unanswered product questions before dependent work.
 3. **Implement:** Work on the current task's scope. Keep incidental improvements in the backlog rather than expanding the task without explanation.
 4. **Verify:** Run the relevant checks and inspect the actual behavior. If a check fails, diagnose it, make the bounded correction, and verify again.
-5. **Review and record:** Review the diff, update affected documentation, capture evidence and a short learning note, and create a focused commit using the [Git workflow](git-workflow.md).
+5. **Review and record:** Review the diff, update affected documentation, capture evidence and a short learning note, and suggest a focused commit using the [Git workflow](git-workflow.md). Leave changes unstaged and uncommitted until the owner commits or explicitly asks the agent to do so.
 6. **Progress:** Mark the task done only when its completion conditions are met. Identify the next dependency-ready task and adjust the plan if findings require it.
 
 Explain and recommend rather than silently following the first suggested implementation. Routine reversible decisions do not require a new approval round. The one-task-at-a-time approach is a learning and scope discipline, not a requirement to ask permission before every command or minor correction.
@@ -66,6 +66,7 @@ Task states:
 - **Planned:** Outcome identified; decisions or dependencies may still need work.
 - **Ready:** Dependencies and task scope are clear enough to implement and verify.
 - **In progress:** Actively being implemented; default limit is one.
+- **Awaiting review:** Implementation and relevant checks are complete; owner review and commit remain pending. Do not start another implementation task by default.
 - **Blocked:** Cannot proceed without a named dependency, decision, or external change; record what can resolve it.
 - **Done:** Completion evidence is recorded, relevant checks pass, changes are reviewed, and the result is committed.
 - **Deferred:** Deliberately rescheduled with a reason and destination; not counted as completed or silently removed.
@@ -76,8 +77,8 @@ Use the [task template](task-template.md) inside each stage file. Its register h
 
 ## 6. Current progress and next action
 
-Completed preparation: product brief, high-level PRD, user journeys, proposed architecture, initial ADRs, experiment backlog, and Git conventions. S1-01 also completed the accepted foundation design and ADR-004 on 9 November 2026. This is design/documentation progress, not a running product.
+Completed preparation: product brief, high-level PRD, user journeys, proposed architecture, initial ADRs, experiment backlog, and Git conventions. S1-01 completed the accepted foundation design and ADR-004 on 9 November 2026. S1-02 now supplies separately runnable web/API skeletons, dependency locks, configuration validation, request diagnostics, and local verification.
 
-Stage 1 is In progress: S1-01 is Done and S1-02 is Ready. Stages 2–7 remain Planned. [Stage 1](stages/01-foundation.md) is the only stage decomposed into initial tasks; later stages will be detailed before their work begins.
+Stage 1 is In progress: S1-01 and S1-02 are Done. Stages 2–7 remain Planned. [Stage 1](stages/01-foundation.md) is the only stage decomposed into initial tasks; later stages will be detailed before their work begins.
 
-**Next task: S1-02 — scaffold the frontend and backend**, using the [accepted foundation design](../design/foundation.md). S1-01 completed design and decision records following owner approval on 9 November 2026. No application skeleton exists yet; S1-02 remains a separate task.
+**Next action: plan S1-03**, covering isolated local PostgreSQL, migration lifecycle, and readiness. Database setup, browser-to-API integration, and CI are not implemented by the skeleton. Use the [local development guide](../development/local-development.md) to inspect and verify the current result.

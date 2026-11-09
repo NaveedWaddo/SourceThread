@@ -15,6 +15,9 @@ node_modules/
 .next/
 dist/
 coverage/
+*.tsbuildinfo
+*.egg-info/
+build/
 
 # Local private data and experiment output; fixtures belong in versioned paths
 /data/local/

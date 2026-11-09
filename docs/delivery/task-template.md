@@ -26,4 +26,4 @@ Use this template for task details inside the relevant stage file. The stage's t
 - Short learning note: a decision, failure, or discovery and its consequence.
 - Git trace: use this task ID in the implementation commit body; optionally link a later PR or existing commit from a subsequent update.
 
-Move status to Done only after verification and review; include the status/evidence update in the implementation commit. Do not populate completion evidence in advance.
+Use Awaiting review after implementation and verification while owner review/commit is pending. When the owner authorizes the commit, include the Done status/evidence update in that commit; do not report completion if the commit fails. Do not populate completion evidence in advance or stage/commit without explicit authorization.
