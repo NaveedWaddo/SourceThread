@@ -31,6 +31,8 @@ The dependency order is intentionally sequential for learning. Refine task steps
 
 **Outcome:** A concise foundation design supplies enough decisions to scaffold without guessing.
 
+**Review proposal:** [Detailed S1-01 plan](01-01-foundation-review-plan.md), prepared on 9 November 2026. The owner requested review and a subsequent instruction before implementation. Task status remains Planned; no toolchain or storage recommendation is accepted merely by drafting this proposal.
+
 **Plan:**
 
 1. Inspect the machine and repository tool availability; do not assume runtime versions or installed container tools.
@@ -43,7 +45,7 @@ The dependency order is intentionally sequential for learning. Refine task steps
 
 **Learning focus:** Repository boundaries, configuration, reproducibility, migrations, and why development topology differs from production deployment.
 
-**Evidence:** Not started.
+**Evidence:** Preparatory read-only inventory and official documentation review are recorded in the linked proposal. Final design, decision acceptance, and implementation are pending owner review; this is not task completion.
 
 ## 4. S1-02 — Scaffold application processes
 
