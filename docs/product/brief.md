@@ -134,8 +134,8 @@ These choices carry forward the latest discussions; they are not all confirmed b
 | Backend                       | Python with FastAPI                                                                                                |
 | Orchestration                 | LangGraph for this project; application-specific retrieval, tools, routing, and policies remain our responsibility |
 | Retrieval                     | ChromaDB plus a lexical retrieval component; detailed design and comparison experiments remain ahead               |
-| Frontend                      | Next.js/TypeScript was previously recommended; formal confirmation belongs in architecture decisions               |
-| Application database          | Undecided; prior discussion of MongoDB and PostgreSQL did not settle the choice                                    |
+| Frontend                      | Next.js/TypeScript with pnpm; accepted in ADR-004 on 9 November 2026; implementation pending |
+| Application database          | PostgreSQL with SQLAlchemy/Psycopg and Alembic; accepted in ADR-004 on 9 November 2026; implementation pending |
 | Checkpoint and memory storage | Undecided; distinguish graph execution state, product records, and longer-term memory in the design                |
 | Models and serving providers  | Undecided; use clear integration boundaries and verify each provider's capabilities                                |
 | Hosting and cloud             | Undecided                                                                                                          |
@@ -174,7 +174,7 @@ SourceThread owns its application, data, model catalog, and deployment. Future l
 
 ## 11. Next step
 
-The [high-level PRD](prd.md) and [user journeys](user-journeys.md) now provide working context, stable requirement IDs, and observable acceptance signals. At the owner's request, they remain adaptable rather than fixing detailed behavior upfront. Next, use them to develop the high-level architecture and initial evaluation scenarios. Refine each subsystem's requirements before implementation and agree on full release scope before release validation.
+The [high-level PRD](prd.md) and [user journeys](user-journeys.md) provide adaptable working context, stable requirement IDs, and observable acceptance signals. The [proposed architecture](../design/architecture.md) and [decision register](../decisions/README.md) explain implementation direction. Follow the [seven-stage roadmap](../delivery/roadmap.md), beginning with foundation planning and small sequential tasks. Verify correctness during implementation; use the [experiment backlog](../quality/architecture-experiments.md) for comparisons once working paths exist. Refine each subsystem before building it and agree on full release scope before release validation.
 
 ## 12. Context and provenance
 

@@ -120,7 +120,7 @@ Do not require the owner to choose every implementation detail. Explain and proc
 | Conversation persistence, report export, source-version references | Designing history and report storage |
 | Memory consent, deletion, retention, provider data handling | Implementing durable memory and public data flows |
 | Initial providers, models, availability, spending limits | Running paid integration experiments |
-| Database, checkpoint store, background work, lexical index, deployment | Architecture decisions and feasibility work |
+| Checkpoint store, background work, lexical index, deployment | Owning architecture/implementation tasks; PostgreSQL application storage and its foundation tooling were accepted in ADR-004 on 9 November 2026 |
 | Expected load and measurable release targets | Performance planning and release validation |
 
 Time availability, monthly budget, and completion date remain open. We can progress with documentation and local design while resolving each dependency at the appropriate time.
@@ -135,4 +135,4 @@ Update this PRD when experiments change product behavior. Preserve decision rati
 
 ## 10. Next work
 
-Use the [journeys](user-journeys.md) to walk through the product and identify missing behavior. Then prepare the high-level architecture and initial evaluation scenarios. Detail APIs, schemas, graph state, and screen interactions for each subsystem before building it.
+Use the [journeys](user-journeys.md) and [proposed architecture](../design/architecture.md) as context for the [seven-stage delivery roadmap](../delivery/roadmap.md). Begin with the [Stage 1 foundation tasks](../delivery/stages/01-foundation.md). Detail the relevant contracts and behavior before each implementation task, then implement, verify, review, and record progress. The [experiment register](../quality/architecture-experiments.md) supplies later comparative benchmarks and relevant correctness scenarios; it does not block starting implementation.

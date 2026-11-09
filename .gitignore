@@ -1,0 +1,28 @@
+# Local credentials and configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Python and frontend local build artifacts
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+.next/
+dist/
+coverage/
+
+# Local private data and experiment output; fixtures belong in versioned paths
+/data/local/
+/uploads/
+/artifacts/
+/evals/results/
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db
