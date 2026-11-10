@@ -11,7 +11,7 @@ def main() -> int:
     checks = (
         ("Lint", "ruff", "check", "."),
         ("Formatting", "ruff", "format", "--check", "."),
-        ("Types", "mypy", "src", "scripts"),
+        ("Types", "mypy", "src", "scripts", "migrations"),
         ("Tests", "pytest"),
     )
     for label, module, *arguments in checks:

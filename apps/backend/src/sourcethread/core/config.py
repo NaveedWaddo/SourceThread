@@ -3,8 +3,10 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import ValidationError, field_validator
+from pydantic import SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
 
@@ -23,6 +25,23 @@ class Settings(BaseSettings):
 
     app_env: Literal["development", "test", "staging", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    database_url: SecretStr
+
+    @field_validator("database_url")
+    @classmethod
+    def validate_database_url(cls, value: SecretStr) -> SecretStr:
+        try:
+            url = make_url(value.get_secret_value())
+            valid = (
+                url.drivername == "postgresql+psycopg"
+                and bool(url.host and url.username and url.password and url.database)
+                and (url.port is None or 1 <= url.port <= 65535)
+            )
+        except (ArgumentError, ValueError, TypeError):
+            valid = False
+        if not valid:
+            raise ValueError("Use a complete postgresql+psycopg URL")
+        return value
 
     @field_validator("log_level", mode="before")
     @classmethod
@@ -30,9 +49,9 @@ class Settings(BaseSettings):
         return value.strip().upper() if isinstance(value, str) else value
 
 
-def load_settings() -> Settings:
+def load_settings(*, env_file: Path | None = BACKEND_ROOT / ".env") -> Settings:
     try:
-        return Settings()
+        return Settings(_env_file=env_file)
     except ValidationError as error:
         # Error values may contain credentials accidentally pasted into a setting.
         fields = sorted(

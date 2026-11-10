@@ -2,7 +2,7 @@
 
 Date: 9 November 2026
 
-Status: Accepted design for S1-01 following the owner's approval of the [review plan](../delivery/stages/01-01-foundation-review-plan.md). S1-02 skeletons are committed and locally verified; the owner authorized integration. Database and later integration contracts remain pending their tasks.
+Status: Accepted design for S1-01 following the owner's approval of the [review plan](../delivery/stages/01-01-foundation-review-plan.md). S1-02 is committed; S1-03 local database/migrations/readiness are verified and awaiting review/commit. Browser integration and CI remain pending their tasks.
 
 Decision: [ADR-004](../decisions/0004-foundation-toolchain-and-development-contracts.md). Progress: [Stage 1](../delivery/stages/01-foundation.md).
 
@@ -16,7 +16,7 @@ Application behavior and authorization remain in Python. The frontend may proxy 
 
 ## 2. Version baseline
 
-The following targets were selected using release metadata on 9 November 2026. S1-02 installed and verified the frontend/backend toolchain with actual lockfiles; see the [implementation record](../delivery/stages/01-foundation.md) and [setup guide](../development/local-development.md). PostgreSQL and migration dependencies remain uninstalled for this project until S1-03.
+The following targets were selected using release metadata on 9 November 2026. S1-02 verified the frontend/backend toolchain; S1-03 verified PostgreSQL and migration dependencies on 10 November 2026. See the [implementation record](../delivery/stages/01-foundation.md) and [setup guide](../development/local-development.md).
 
 | Component | Selected baseline | How it will be recorded |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ The following targets were selected using release metadata on 9 November 2026. S
 | FastAPI/Uvicorn, Pydantic Settings | Stable compatible versions resolved in S1-02 | Direct dependencies and `uv.lock` |
 | Ruff, mypy, pytest, HTTPX2 | Development dependencies resolved in S1-02 | Backend dependency group and lockfile; checks standardized in S1-05 |
 | PostgreSQL | 18.6, official `18.6-bookworm` image | Tag and manifest digest in S1-03 Compose configuration |
-| SQLAlchemy, Psycopg, Alembic | SQLAlchemy 2.x, Psycopg 3, compatible stable Alembic | Exact versions resolved/locked when introduced in S1-03 |
+| SQLAlchemy, Psycopg, Alembic | SQLAlchemy 2.1.8, Psycopg binary 3.3.8, Alembic 1.20.1 | Exact versions resolved/locked and locally verified in S1-03 |
 
 Runtime and package-manager pins are concrete now; library graph resolution is deliberately performed with the actual manifests in its implementation task. Do not invent a tested lockfile in a design document. If a selected target cannot be installed or resolved, record the specific failure and make an explicit version adjustment; do not silently fall back to the machine's default interpreter.
 
@@ -48,7 +48,7 @@ Selected PostgreSQL multi-platform manifest digest:
 postgres:18.6-bookworm@sha256:f1ea2a1a4fb7b68d4836be1fdcb8a6466a89b072158bf9d97663600538c294c5
 ```
 
-Reconfirm availability before the S1-03 pull. The image has not been pulled or started. Later security updates are deliberate dependency changes with checks and a commit, not a permanent commitment to an aging patch.
+S1-03 reconfirmed the digest, pulled the image, and verified startup/migrations/recovery. PostgreSQL 18's named volume is mounted at `/var/lib/postgresql`. Later security updates are deliberate dependency changes with checks and a commit, not a permanent commitment to an aging patch.
 
 ## 3. Repository layout and task boundaries
 
@@ -144,14 +144,14 @@ Health routes report process/dependency state, not answer quality, access-policy
 
 ## 8. Developer commands to implement
 
-Commands below run from the repository root. S1-02 web/backend commands are verified; database and migration commands remain contracts for S1-03. None were executed during S1-01.
+Commands below run from the repository root. S1-02 web/backend and S1-03 database/migration commands are verified. None were executed during S1-01.
 
 | Action | Command |
 | --- | --- |
 | Frontend reproducible install | `pnpm --dir apps/web install --frozen-lockfile` |
 | Frontend development | `pnpm --dir apps/web dev` (script binds localhost:3000) |
 | Backend reproducible install | `uv sync --project apps/backend --locked` |
-| API development | `uv run --project apps/backend uvicorn sourcethread.main:app --reload --reload-dir apps/backend/src --host 127.0.0.1 --port 8000 --no-access-log` |
+| API development | `uv run --project apps/backend uvicorn sourcethread.main:app --reload --reload-dir apps/backend/src --host 127.0.0.1 --port 8000 --loop asyncio:SelectorEventLoop --no-access-log` |
 | Start database | `docker compose --env-file infra/.env -f infra/compose.yaml up -d db` |
 | Apply migrations | `uv run --project apps/backend alembic -c apps/backend/alembic.ini upgrade head` |
 | Inspect migration revision | `uv run --project apps/backend alembic -c apps/backend/alembic.ini current` |
@@ -159,9 +159,10 @@ Commands below run from the repository root. S1-02 web/backend commands are veri
 | Frontend static/build checks | `pnpm --dir apps/web lint`, `pnpm --dir apps/web typecheck`, `pnpm --dir apps/web build` |
 | Frontend aggregate checks | `pnpm --dir apps/web check` (or `check:quick` without the build) |
 | Backend aggregate checks | `uv run --project apps/backend --locked python apps/backend/scripts/check.py` |
+| Isolated real-database checks | `uv run --project apps/backend --locked python apps/backend/scripts/check_database.py` (add `--restart-service` for coordinated outage/persistence verification) |
 | Backend lint | `uv run --project apps/backend ruff check --config apps/backend/pyproject.toml apps/backend` |
 | Backend format check | `uv run --project apps/backend ruff format --check --config apps/backend/pyproject.toml apps/backend` |
-| Backend type check | `uv run --project apps/backend mypy --config-file apps/backend/pyproject.toml apps/backend/src apps/backend/scripts` |
+| Backend type check | `uv run --project apps/backend mypy --config-file apps/backend/pyproject.toml apps/backend/src apps/backend/scripts apps/backend/migrations` |
 | Backend behavior checks | `uv run --project apps/backend pytest -c apps/backend/pyproject.toml apps/backend/tests` |
 
 Initial lockfile generation is separate from frozen installation. Implement dependency manifests and generate locks in S1-02; do not claim the locked commands work before locks exist. Explicit configuration paths prevent project-specific settings from being lost when a command runs at the repository root.
@@ -175,10 +176,10 @@ Owner preference recorded during the S1-02 follow-up: use scripted verification 
 - **S1-03:** Start isolated database; apply/check migrations; verify readiness on normal, unreachable and schema-mismatch states. Preserve local data across ordinary stop/start.
 - **S1-04 onward:** Browser/API success and failure behavior, CI configuration, and fresh-setup reproduction are separately demonstrated by their tasks.
 
-No provider requests, cloud provisioning, runtime benchmark, Docker startup, or database connection occurred in S1-01. The observed stopped Docker engine remains a later environment prerequisite. Confirm executable selection before installation: bare `python` previously resolved to Anaconda and `py` selected another Python.
+No provider requests, cloud provisioning, runtime benchmark, Docker startup, or database connection occurred in S1-01. S1-03 subsequently verified Docker and database behavior as recorded in the stage tracker. Confirm executable selection before installation: bare `python` previously resolved to Anaconda and `py` selected another Python.
 
 ## 10. Remaining decisions
 
-Exact application dependency graphs are resolved in S1-02/S1-03. Providers, credentials, identity integration, cloud, budget, quota edge policies, source formats, checkpoint integration, retrieval deployment, worker scheduling, and production operating limits remain assigned to their owning tasks. Approval of the foundation does not imply accepting those decisions.
+Application dependency graphs are locked for S1-02/S1-03. Providers, identity integration, cloud, budget, quota edge policies, source formats, checkpoint integration, retrieval deployment, worker scheduling, and production operating limits remain assigned to their owning tasks. Approval of the foundation does not imply accepting those decisions.
 
-Next: plan S1-03. S1-02 uses HTTPX2 because the resolved Starlette test client prefers it; TypeScript 6 and ESLint 9 satisfy the current lint plugins' declared compatibility. The setup guide records these implementation refinements. Uvicorn's raw access log is disabled so it cannot duplicate application diagnostics with raw query strings.
+Next: review/commit S1-03, then plan S1-04. S1-03 uses an explicit selector loop for Psycopg async access on Windows, without changing process-global policies. S1-02 uses HTTPX2 because the resolved Starlette test client prefers it; TypeScript 6 and ESLint 9 satisfy the current lint plugins' declared compatibility. Uvicorn's raw access log is disabled so it cannot duplicate application diagnostics with raw query strings.

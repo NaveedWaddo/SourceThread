@@ -1,6 +1,6 @@
 # Stage 1 — Implementation Foundation
 
-Stage status: In progress — S1-01 and S1-02 complete; S1-03 planning is next.
+Stage status: In progress — S1-01 and S1-02 complete; S1-03 implemented and verified, awaiting owner review and commit.
 
 Date: 8 November 2026
 
@@ -20,7 +20,7 @@ Proposed architecture choices remain proposals until the relevant task records a
 | --- | --- | --- | --- |
 | S1-01 | Define foundation layout, toolchain, and development contracts | Current product and architecture documents | Done |
 | S1-02 | Scaffold frontend and backend with configuration and basic health | S1-01 | Done |
-| S1-03 | Establish required local dependencies and migration lifecycle | S1-02 | Planned |
+| S1-03 | Establish required local dependencies and migration lifecycle | S1-02 | Awaiting review |
 | S1-04 | Demonstrate a frontend-to-API interaction and failure state | S1-03 | Planned |
 | S1-05 | Configure relevant automated checks and CI | S1-04 | Planned |
 | S1-06 | Verify setup instructions and review the stage | S1-05 | Planned |
@@ -94,13 +94,29 @@ Integration records: [architecture PR #1](https://github.com/NaveedWaddo/SourceT
 
 **Outcome:** Selected dependencies can be started reproducibly, and database changes have a versioned execution path.
 
+**Review plan:** [S1-03 database lifecycle plan](01-03-database-review-plan.md), approved 10 November 2026. Execute five ordered steps: isolated Compose service; database configuration/lifecycle; explicit migrations; readiness/recovery; integration verification and onboarding. Approval does not authorize commits or publication.
+
 **Plan:** Add the local database setup and only the dependencies required by the foundation; define persistence and readiness checks; configure the migration tool and verify its lifecycle with a minimal justified schema or fixture. Do not create empty tables for the entire future product. Record how later Chroma, object storage, and worker needs will be introduced without claiming they already work.
 
 **Completion checks:** A clean local database reaches the expected migration version; applying the current migrations again causes no unintended change; a stopped dependency produces a visible readiness failure. Document how data persists and how development reset differs from ordinary startup; do not delete existing user data to demonstrate reset.
 
 **Learning focus:** Schema history, persistent volumes, dependency readiness, and safe local setup.
 
-**Evidence:** Not started.
+**Implementation evidence — 10 November 2026 (awaiting review/commit):**
+
+- Verified local Linux Docker Engine 29.9.3/Compose 5.7.0, the unused project port, absence of existing project containers/volumes, and the accepted PostgreSQL 18.6 image digest. Started `sourcethread/db` on `127.0.0.1:5433` with volume `sourcethread_postgres_data` mounted at `/var/lib/postgresql`. Existing native PostgreSQL was not used or altered.
+- Created ignored local database credentials and appended the required URL without replacing existing backend settings. Confirmed local env files remain ignored. Examples contain no working secret.
+- Locked SQLAlchemy 2.1.8 with async support, Psycopg binary 3.3.8, and Alembic 1.20.1. Added required secret-wrapped database settings, lifecycle-owned async engine/session factory, and explicit synchronous migrations. The initial revision creates only `app`; Alembic revision metadata lives in `public`.
+- Moved the factory to import-safe `application.py`; `main.py` retains the ASGI entry point and startup validation. Application startup does not connect or migrate. Readiness uses bounded connectivity/schema/revision checks and returns safe 200/503 diagnostics; liveness is unchanged.
+- Passed locked uv synchronization, Ruff lint/format, strict mypy over source/scripts/migrations, and **22 fast tests**. Tests use synthetic settings with no running database requirement.
+- Passed `uv run --project apps/backend --locked python apps/backend/scripts/check_database.py --restart-service`: initial/repeated upgrade, empty-schema downgrade/re-upgrade, revision mismatch and recovery, unmanaged-object/autogeneration protection, refusal to drop a populated schema, query-timeout cleanup, actual service outage/recovery without an API restart, and marker persistence across stop/start. The script used a unique disposable database; cleanup succeeded and zero `st_test_...` databases remained.
+- Applied the development database migration and verified `0001_application_schema (head)`. A separate real Uvicorn process, using an available temporary loopback port, returned HTTP 200 for liveness and readiness with a request ID; the smoke process was stopped afterward. The project database remains running and healthy for owner review.
+- Compatibility finding: installed Psycopg cannot use Windows' Proactor event loop. Startup instructions explicitly select `asyncio:SelectorEventLoop`; database TestClient verification uses the same compatible loop. No process-global event-loop policy or unrelated Python installation was changed.
+- Learning note: a healthy container, a reachable database, a migrated schema, and an HTTP-ready application are separate checks. Migration rollback is safe only under explicit ownership constraints; this revision refuses nonempty-schema deletion rather than cascading through unknown data.
+- No frontend files changed or browser inspection was performed. Prior frontend validation was not repeated. Hosted CI, deployment, product tables, and comparative benchmarks remain pending their tasks. Owner UI checks remain pending from S1-02.
+- Final review confirmed local documentation links, changed/new-file whitespace, ignored credential files, and an empty Git index. A negative test rejected a non-local `DOCKER_HOST` before connecting; the normal real-database suite then passed again with cleanup. The blank-password Compose example is intentionally not runnable until configured.
+
+**Review/Git handoff:** No staging, commit, push, or PR action is authorized by implementation approval. Suggested commit: `feat(database): add local PostgreSQL migrations and readiness`, with `S1-03` and the validation summary in its body. Reviewed scope: `infra/compose.yaml`, `infra/.env.example`, backend source/dependencies/migrations/scripts/tests/README, root README, and the changed delivery/design/development documents. Local env files and generated environments/caches must remain excluded. After owner review and an authorized commit, recommend pushing this topic branch and opening a PR to `main`; merge only after review. S1-04 has not started.
 
 ## 6. S1-04 — Connect UI and API
 
