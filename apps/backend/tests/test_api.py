@@ -6,9 +6,10 @@ from uuid import UUID
 
 from fastapi.testclient import TestClient
 
+from sourcethread.application import create_app
 from sourcethread.core.config import Settings
 from sourcethread.core.request_logging import RequestFormatter
-from sourcethread.main import create_app
+from sourcethread.db.runtime import Readiness
 
 
 def test_liveness_works_without_database_or_provider() -> None:
@@ -18,8 +19,6 @@ def test_liveness_works_without_database_or_provider() -> None:
         assert response.json() == {"status": "ok", "service": "sourcethread-api"}
         assert response.headers["cache-control"] == "no-store"
         assert UUID(response.headers["x-request-id"]).version == 4
-        # Readiness is deliberately not advertised before dependency checks exist.
-        assert client.get("/api/v1/health/ready").status_code == 404
 
 
 def test_request_ids_are_generated_per_request_and_correlate_with_safe_logs() -> None:
@@ -86,3 +85,35 @@ def test_factory_keeps_configuration_per_application() -> None:
         assert client.get("/docs").status_code == 404
         assert client.get("/openapi.json").status_code == 404
         assert client.get("/api/v1/health/live").status_code == 200
+
+
+def test_readiness_reports_recovery_without_restarting_and_does_not_change_liveness() -> None:
+    state = Readiness("unavailable")
+
+    async def probe() -> Readiness:
+        return state
+
+    app = create_app(Settings(_env_file=None), readiness_probe=probe)
+    with TestClient(app) as client:
+        for state in (
+            Readiness("unavailable"),
+            Readiness("ok", "missing"),
+            Readiness("ok", "revision_mismatch"),
+            Readiness("ok", "ok"),
+        ):
+            response = client.get("/api/v1/health/ready")
+            assert response.status_code == (200 if state.ready else 503)
+            assert response.json() == state.body()
+            assert response.headers["cache-control"] == "no-store"
+            assert UUID(response.headers["x-request-id"]).version == 4
+            assert client.get("/api/v1/health/live").status_code == 200
+
+
+def test_readiness_does_not_disguise_programming_errors() -> None:
+    async def broken_probe() -> Readiness:
+        raise ValueError("private-diagnostic-value")
+
+    with TestClient(create_app(Settings(_env_file=None), readiness_probe=broken_probe)) as client:
+        result = client.get("/api/v1/health/ready")
+        assert result.status_code == 500
+        assert "private-diagnostic-value" not in result.text

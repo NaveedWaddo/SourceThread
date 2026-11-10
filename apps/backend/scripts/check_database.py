@@ -1,0 +1,304 @@
+"""Real PostgreSQL checks in a disposable database owned by this invocation.
+
+No arbitrary DATABASE_URL is accepted. Resolve only the local Compose service.
+Use --restart-service to additionally verify a real outage and volume persistence.
+"""
+
+import argparse
+import asyncio
+import io
+import json
+import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
+from time import monotonic
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL, Engine
+from sqlalchemy.pool import NullPool
+
+from sourcethread.application import create_app
+from sourcethread.core.config import Settings
+from sourcethread.core.request_logging import RequestFormatter
+from sourcethread.db.runtime import CONNECT_ARGS
+from sourcethread.db.schema import expected_revision
+
+BACKEND = Path(__file__).resolve().parents[1]
+ROOT = BACKEND.parents[1]
+COMPOSE = [
+    "docker",
+    "compose",
+    "--env-file",
+    str(ROOT / "infra/.env"),
+    "-f",
+    str(ROOT / "infra/compose.yaml"),
+]
+
+
+class CheckFailure(RuntimeError):
+    """Only messages authored by this script are safe to display."""
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise CheckFailure(message)
+
+
+def command(
+    args: list[str], *, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        args,
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+def docker(*args: str) -> str:
+    result = command(["docker", *args])
+    require(result.returncode == 0, "Docker command failed; check the local engine and service.")
+    return result.stdout
+
+
+def compose(*args: str) -> str:
+    result = command([*COMPOSE, *args])
+    require(
+        result.returncode == 0, "Compose command failed; check infra/.env and the local service."
+    )
+    return result.stdout
+
+
+def local_database_url() -> URL:
+    host_override = os.environ.get("DOCKER_HOST", "")
+    require(
+        not host_override or host_override.startswith(("npipe://", "unix://")),
+        "Refusing a non-local DOCKER_HOST override.",
+    )
+    context_name = docker("context", "show").strip()
+    context = json.loads(docker("context", "inspect", context_name))[0]
+    endpoint = context["Endpoints"]["docker"]["Host"]
+    require(endpoint.startswith(("npipe://", "unix://")), "Refusing a non-local Docker context.")
+    config = json.loads(compose("config", "--format", "json"))
+    service = config["services"]["db"]
+    require(config["name"] == "sourcethread", "Unexpected Compose project.")
+    container_id = compose("ps", "-q", "db").strip()
+    require(
+        bool(container_id) and "\n" not in container_id,
+        "Start the single project db service first.",
+    )
+    container = json.loads(docker("inspect", container_id))[0]
+    labels = container["Config"]["Labels"]
+    require(
+        labels.get("com.docker.compose.project") == "sourcethread"
+        and labels.get("com.docker.compose.service") == "db",
+        "Refusing an unrelated database container.",
+    )
+    require(
+        container["State"].get("Health", {}).get("Status") == "healthy", "Database is not healthy."
+    )
+    bindings = container["NetworkSettings"]["Ports"]["5432/tcp"]
+    require(
+        len(bindings) == 1 and bindings[0]["HostIp"] == "127.0.0.1", "Expected loopback binding."
+    )
+    environment = service["environment"]
+    actual = dict(entry.split("=", 1) for entry in container["Config"]["Env"] if "=" in entry)
+    for key in ("POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"):
+        require(
+            environment[key] == actual.get(key),
+            "Compose credentials differ from the running container.",
+        )
+    require(environment["POSTGRES_DB"] == "sourcethread", "Unexpected development database name.")
+    return URL.create(
+        "postgresql+psycopg",
+        username=environment["POSTGRES_USER"],
+        password=environment["POSTGRES_PASSWORD"],
+        host="127.0.0.1",
+        port=int(bindings[0]["HostPort"]),
+        database="postgres",
+    )
+
+
+def migration(args: list[str], env: dict[str, str], *, succeeds: bool = True) -> str:
+    result = command(
+        [sys.executable, "-m", "alembic", "-c", str(BACKEND / "alembic.ini"), *args], env=env
+    )
+    require((result.returncode == 0) == succeeds, f"Unexpected migration outcome: {args[0]}.")
+    return result.stdout + result.stderr
+
+
+def check_readiness(client: TestClient, schema: str | None, *, unavailable: bool = False) -> None:
+    response = client.get("/api/v1/health/ready")
+    expected: dict[str, str] = {"database": "unavailable" if unavailable else "ok"}
+    if schema is not None:
+        expected["schema"] = schema
+    require(
+        response.status_code == (200 if schema == "ok" else 503),
+        "Unexpected readiness HTTP status.",
+    )
+    require(response.json()["checks"] == expected, "Unexpected readiness diagnostics.")
+    require(bool(response.headers.get("x-request-id")), "Missing request ID.")
+    require(response.headers.get("cache-control") == "no-store", "Readiness must not be cached.")
+    require(
+        client.get("/api/v1/health/live").status_code == 200, "Liveness depends on the database."
+    )
+
+
+def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
+    env = {
+        **os.environ,
+        "DATABASE_URL": url.render_as_string(hide_password=False),
+        "APP_ENV": "test",
+    }
+    settings = Settings(database_url=env["DATABASE_URL"], app_env="test", _env_file=None)
+    log_output = io.StringIO()
+    logger = logging.Logger("database.check", logging.INFO)
+    handler = logging.StreamHandler(log_output)
+    handler.setFormatter(RequestFormatter())
+    logger.addHandler(handler)
+    app = create_app(settings, request_logger=logger)
+    with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
+        print("[database] Initial and repeated migrations, readiness, and rollback", flush=True)
+        check_readiness(client, "missing")
+        migration(["upgrade", "head"], env)
+        check_readiness(client, "ok")
+        migration(["upgrade", "head"], env)
+        migration(["downgrade", "base"], env)
+        check_readiness(client, "missing")
+        migration(["upgrade", "head"], env)
+
+        print("[database] Revision mismatch and ownership boundaries", flush=True)
+        with target.begin() as connection:
+            connection.execute(text("CREATE SCHEMA checkpoint_fixture"))
+            connection.execute(text("CREATE TABLE checkpoint_fixture.marker (value text)"))
+            connection.execute(text("INSERT INTO checkpoint_fixture.marker VALUES ('persisted')"))
+            connection.execute(text("CREATE TABLE app.unmanaged_fixture (value text)"))
+            connection.execute(text("UPDATE public.alembic_version SET version_num='unexpected'"))
+        check_readiness(client, "revision_mismatch")
+        with target.begin() as connection:
+            connection.execute(
+                text("UPDATE public.alembic_version SET version_num=:revision"),
+                {"revision": expected_revision()},
+            )
+        check_readiness(client, "ok")
+        migration(["check"], env)
+        failure = migration(["downgrade", "base"], env, succeeds=False)
+        require("Database migration failed" in failure, "Migration error is not actionable.")
+        require(str(url.password) not in failure, "Migration error exposed a credential.")
+        check_readiness(client, "ok")
+
+        print("[database] Query timeout releases the connection and recovers", flush=True)
+        with target.connect() as blocker:
+            transaction = blocker.begin()
+            blocker.execute(text("LOCK TABLE public.alembic_version IN ACCESS EXCLUSIVE MODE"))
+            started = monotonic()
+            check_readiness(client, None, unavailable=True)
+            require(monotonic() - started < 7, "Readiness exceeded its bounded failure window.")
+            transaction.rollback()
+        check_readiness(client, "ok")
+
+        if restart_service:
+            print(
+                "[database] Stopping only sourcethread/db, then verifying recovery and persistence",
+                flush=True,
+            )
+            try:
+                compose("stop", "-t", "5", "db")
+                started = monotonic()
+                check_readiness(client, None, unavailable=True)
+                require(monotonic() - started < 7, "Outage response exceeded its bounded window.")
+            finally:
+                compose("up", "-d", "--wait", "--wait-timeout", "60", "db")
+            check_readiness(client, "ok")
+        else:
+            print(
+                "[database] Service restart not requested; use --restart-service for that check.",
+                flush=True,
+            )
+
+        with target.connect() as connection:
+            require(
+                connection.execute(text("SELECT value FROM checkpoint_fixture.marker")).scalar_one()
+                == "persisted",
+                "Marker was not preserved.",
+            )
+            require(
+                connection.execute(text("SELECT to_regclass('app.unmanaged_fixture')")).scalar_one()
+                is not None,
+                "Unmanaged table was removed.",
+            )
+        require(
+            str(url.password) not in log_output.getvalue(), "Request logs exposed a credential."
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--restart-service",
+        action="store_true",
+        help="Briefly stop/start only the project db service.",
+    )
+    args = parser.parse_args()
+    admin: Engine | None = None
+    target: Engine | None = None
+    created = False
+    failed = False
+    name = "st_test_" + uuid4().hex
+    try:
+        url = local_database_url()
+        admin = create_engine(
+            url, poolclass=NullPool, connect_args=CONNECT_ARGS, hide_parameters=True
+        )
+        with admin.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+            # Identifier consists only of a fixed prefix and a generated hexadecimal UUID.
+            connection.execute(text(f'CREATE DATABASE "{name}"'))
+        created = True
+        test_url = url.set(database=name)
+        target = create_engine(
+            test_url, poolclass=NullPool, connect_args=CONNECT_ARGS, hide_parameters=True
+        )
+        verify(target, test_url, restart_service=args.restart_service)
+    except CheckFailure as error:
+        print(f"[database] FAILED: {error}", file=sys.stderr)
+        failed = True
+    except Exception as error:
+        # Raw driver/process exceptions can contain credentials; report only the class.
+        print(
+            f"[database] FAILED ({type(error).__name__}); inspect the last check label.",
+            file=sys.stderr,
+        )
+        failed = True
+    finally:
+        if target is not None:
+            target.dispose()
+        if admin is not None:
+            try:
+                if created:
+                    with admin.connect().execution_options(
+                        isolation_level="AUTOCOMMIT"
+                    ) as connection:
+                        connection.execute(text(f'DROP DATABASE "{name}"'))
+                    print("[database] Removed this run's disposable database.", flush=True)
+            except Exception:
+                print(
+                    f"[database] Cleanup failed; disposable database retained: {name}",
+                    file=sys.stderr,
+                )
+                failed = True
+            finally:
+                admin.dispose()
+    if not failed:
+        print("[database] All requested real-database checks passed.", flush=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

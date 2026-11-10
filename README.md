@@ -2,13 +2,13 @@
 
 A private conversational knowledge workspace for investigating documents and web pages, comparing sources, and producing answers and reports with verifiable evidence.
 
-**Status:** S1-02 is complete: frontend/API skeletons are committed and locally verified, and the owner authorized integration. S1-03 planning is next. Owner manual checks remain pending; there is no deployed product, database integration, or AI behavior yet.
+**Status:** S1-03 local PostgreSQL, migrations, and API readiness are implemented and verified, awaiting owner review and commit. There is no deployed product or AI behavior yet. Prior owner UI checks remain pending.
 
 ## Run locally
 
 Follow the [local development guide](docs/development/local-development.md) for pinned tools, installation, startup, checks, and troubleshooting. The frontend runs at `http://localhost:3000`; API liveness is at `http://127.0.0.1:8000/api/v1/health/live`. They run independently in this task; browser-to-API integration belongs to S1-04.
 
-New contributors should start with that guide, then use the [frontend README](apps/web/README.md) or [backend README](apps/backend/README.md) for component commands and code locations. PostgreSQL setup is planned for S1-03; no project database is needed or configured yet.
+New contributors should start with that guide, then use the [frontend README](apps/web/README.md) or [backend README](apps/backend/README.md) for component commands and code locations. The backend now requires `DATABASE_URL`; the guide covers the isolated Compose database and explicit migrations. The frontend can still run independently.
 
 After installing the pinned tools and dependencies, run these checks from the repository root:
 
@@ -16,6 +16,8 @@ After installing the pinned tools and dependencies, run these checks from the re
 pnpm --dir apps/web check
 uv run --project apps/backend --locked python apps/backend/scripts/check.py
 ```
+
+Real-database checks are separate: `uv run --project apps/backend --locked python apps/backend/scripts/check_database.py`. Add `--restart-service` only when a brief stop/start of the project database is acceptable; the guide explains test isolation and prerequisites.
 
 These commands are also intended for CI when introduced in S1-05. For contribution review and remote publication, follow the [Git workflow](docs/delivery/git-workflow.md).
 

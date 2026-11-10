@@ -2,7 +2,7 @@
 
 Date accepted: 9 November 2026
 
-Status: Accepted for design; runtime implementation/compatibility checks pending.
+Status: Accepted. S1-02 application and S1-03 local database compatibility evidence is recorded in the Stage 1 tracker; later foundation integration/CI checks remain pending.
 
 ## Context and authorization
 
@@ -30,7 +30,9 @@ PostgreSQL fits related ownership, lifecycle, quota, run, and result records. Mo
 
 ## Evidence and limitations
 
-Approval establishes the direction. Official release and registry metadata establish version availability and declared compatibility constraints, as linked in the foundation document. Read-only local inventory establishes installed-tool differences and the unavailable Docker engine. None of that proves runtime behavior. Installation, dependency resolution, image startup, migrations and browser integration remain subsequent task evidence.
+Update, 10 November 2026: S1-03 verified the selected PostgreSQL image and real database lifecycle with SQLAlchemy 2.1.8, Psycopg 3.3.8, and Alembic 1.20.1. The app/schema/migration ownership contract is unchanged. Windows startup now explicitly selects a Psycopg-compatible selector event loop. See [Stage 1 evidence](../delivery/stages/01-foundation.md) for exact checks and the [setup guide](../development/local-development.md) for commands. S1-03 is awaiting review/commit; this is local evidence, not a deployment or benchmark.
+
+The original S1-01 evidence established direction and version availability only; Docker was unavailable during that discovery. It did not establish runtime behavior. Subsequent implementation evidence above supersedes that environment observation; browser integration and CI remain separate tasks.
 
 ## Consequences and reconsideration
 

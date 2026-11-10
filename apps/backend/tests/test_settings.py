@@ -15,10 +15,41 @@ def clean_settings_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LOG_LEVEL", raising=False)
 
 
-def test_defaults_do_not_require_credentials() -> None:
+def test_defaults_with_synthetic_database_configuration() -> None:
     settings = Settings(_env_file=None)
     assert settings.app_env == "development"
     assert settings.log_level == "INFO"
+
+
+def test_database_url_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DATABASE_URL")
+    with pytest.raises(ConfigurationError, match="DATABASE_URL"):
+        load_settings(env_file=None)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "not-a-url-secret",
+        "sqlite:///private-secret.db",
+        "postgresql+psycopg://user:private-secret@localhost:99999/db",
+        "postgresql+psycopg://user:private-secret@localhost/",
+    ],
+)
+def test_database_url_validation_is_redacted(
+    url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", url)
+    with pytest.raises(ConfigurationError, match="DATABASE_URL") as result:
+        load_settings(env_file=None)
+    assert "private-secret" not in str(result.value)
+    assert url not in str(result.value)
+
+
+def test_database_url_is_hidden_in_settings_representation() -> None:
+    settings = Settings(_env_file=None)
+    assert "synthetic-password" not in repr(settings)
 
 
 def test_process_environment_overrides_dotenv(

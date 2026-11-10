@@ -1,6 +1,6 @@
 # Local development
 
-Validated on Windows/PowerShell on 9 November 2026 for S1-02. Run commands from the repository root. These instructions start two independent processes; they do not configure a database or connect the browser to the API yet.
+Updated and verified on Windows/PowerShell on 10 November 2026 for S1-03. Run commands from the repository root. The backend uses an isolated PostgreSQL container; browser-to-API integration remains S1-04 work. S1-03 changes are currently awaiting review/commit and are not yet available from a fresh remote clone.
 
 This is the canonical whole-repository setup guide. The root README points here; [frontend](../../apps/web/README.md) and [backend](../../apps/backend/README.md) READMEs provide short component references. Keep machine prerequisites and cross-service setup here instead of maintaining three full copies.
 
@@ -65,9 +65,40 @@ Commit both lockfiles with their manifests. Frozen/locked installs must fail if 
 
 On Windows, uv can report that it is copying files because its cache and project are on different drives. This fallback is safe; `--link-mode copy` makes that choice explicit if desired.
 
-No `.env` file is necessary for this task. Optional examples are `apps/backend/.env.example` and `apps/web/.env.example`. To customize, copy them to `apps/backend/.env` and `apps/web/.env.local` respectively; do not overwrite existing local files. Never commit real configuration or credentials.
+The backend now requires `DATABASE_URL`, supplied through process environment or `apps/backend/.env`. Use `apps/backend/.env.example` as a reference; preserve existing local settings. The frontend still needs no configuration for its static starter page. Never commit real configuration or credentials.
 
 Backend defaults: `APP_ENV=development`, `LOG_LEVEL=INFO`. Process environment overrides the backend project's `.env`, which overrides defaults. The editable development installation resolves this dotenv file relative to the backend source layout, independently of the terminal's working directory. Packaged deployment configuration must use explicit environment/secrets configuration in its own task.
+
+### Configure and start PostgreSQL
+
+Install Docker Desktop or a compatible Docker Engine with Compose. On this Windows machine, start Docker Desktop with Linux containers. Check `docker version` and `docker compose version`; both client and server must be available. Verification used Docker Engine 29.9.3 and Compose 5.7.0, not a claimed minimum version requirement.
+
+1. Copy `infra/.env.example` to `infra/.env` only if it does not exist. Supply a generated password in `POSTGRES_PASSWORD`; retain port 5433 unless it is occupied.
+2. Set `DATABASE_URL` in `apps/backend/.env` to `postgresql+psycopg://sourcethread:YOUR_PASSWORD@127.0.0.1:5433/sourcethread`. Use the same password, URL-encoding special characters. A randomly generated hexadecimal password avoids URL punctuation. Keep both files private.
+3. Confirm there is no unrelated listener on the chosen port. Changing it requires both the Compose setting and backend URL to agree. Do not stop another database to free a port.
+4. Start and migrate using the commands below. The current owner's local ignored files were configured during S1-03; do not overwrite them merely to repeat setup.
+
+```powershell
+# Validate without displaying expanded secrets.
+docker compose --env-file infra/.env -f infra/compose.yaml config --quiet
+docker compose --env-file infra/.env -f infra/compose.yaml up -d --wait --wait-timeout 90 db
+uv run --project apps/backend alembic -c apps/backend/alembic.ini upgrade head
+uv run --project apps/backend alembic -c apps/backend/alembic.ini current
+```
+
+Expected revision: `0001_application_schema (head)`. Repeating `upgrade head` is safe. It creates the `app` schema, with the revision table in `public`; no feature tables exist yet. Do not use `stamp` to conceal a schema mismatch or autogenerate changes without review.
+
+The project is `sourcethread`, the service is `db`, and the named volume is `sourcethread_postgres_data`. The database binds only to `127.0.0.1:5433`. PostgreSQL 18 stores major-specific data beneath the mounted `/var/lib/postgresql` directory. The image is pinned by tag and verified digest. The official image's bootstrap role is a superuser inside this isolated development container; production migration/runtime privilege separation remains deployment work.
+
+Changing `POSTGRES_PASSWORD` in the env file does not rotate the password in an initialized volume. Stop/start preserves data; never reset the volume as a routine credential fix. Do not paste expanded Compose output or env-file contents into logs/issues.
+
+```powershell
+# Ordinary stop/start retains the named volume and all data.
+docker compose --env-file infra/.env -f infra/compose.yaml stop db
+docker compose --env-file infra/.env -f infra/compose.yaml up -d --wait db
+```
+
+There is no automatic destructive reset command. Existing native PostgreSQL installations are not used or changed.
 
 ## 3. Start the processes
 
@@ -80,7 +111,7 @@ pnpm --dir apps/web dev
 
 ```powershell
 # Terminal 2: API
-uv run --project apps/backend uvicorn sourcethread.main:app --reload --reload-dir apps/backend/src --host 127.0.0.1 --port 8000 --no-access-log
+uv run --project apps/backend uvicorn sourcethread.main:app --reload --reload-dir apps/backend/src --host 127.0.0.1 --port 8000 --loop asyncio:SelectorEventLoop --no-access-log
 ```
 
 Open [the local frontend](http://localhost:3000). It clearly identifies itself as a workspace in development. No accounts, uploads, chat, or model integration exists yet.
@@ -88,6 +119,8 @@ Open [the local frontend](http://localhost:3000). It clearly identifies itself a
 The API binds only to loopback. `--no-access-log` disables Uvicorn's raw URL logging; the application supplies structured request diagnostics with route templates and request IDs instead. Startup/server lifecycle messages remain plain Uvicorn logs. Streaming errors after headers have been sent need additional recovery/diagnostic design when streaming is implemented; this skeleton is not that implementation.
 
 Development API documentation is at [Swagger UI](http://127.0.0.1:8000/docs). Documentation/OpenAPI routes are disabled when `APP_ENV=production`; this setting alone does not make a production deployment. Stop each process with Ctrl+C in its terminal.
+
+Psycopg's async connections cannot use Windows' Proactor loop. The explicit `--loop asyncio:SelectorEventLoop` works with the selected Uvicorn and keeps this choice local to the server process. Use it for both reload and non-reload startup. Database tests select the same compatible loop.
 
 ## 4. Check the running API
 
@@ -104,9 +137,15 @@ Expected status: `200`. Expected JSON:
 {"status":"ok","service":"sourcethread-api"}
 ```
 
-Each request receives a fresh UUID in `X-Request-ID`, also present in its JSON request log. An incoming ID is deliberately ignored. Liveness makes no dependency call. `/api/v1/health/ready` returns 404 until S1-03 implements readiness; do not treat it as available now.
+Each request receives a fresh UUID in `X-Request-ID`, also present in its JSON request log. An incoming ID is deliberately ignored. Liveness makes no dependency call.
 
-Invalid `APP_ENV` or `LOG_LEVEL` makes startup fail with the affected field name and the example-file location, without printing the invalid value. There are no required database or model credentials in S1-02.
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/health/ready
+```
+
+After migration, readiness returns HTTP 200 with `{"status":"ready","checks":{"database":"ok","schema":"ok"}}`. A database outage/timeout returns 503 with `database: unavailable`; a reachable but unmigrated database returns `schema: missing`; a different revision returns `schema: revision_mismatch`. PowerShell treats 503 as an error response. These checks never apply migrations. Recovery does not require an API restart.
+
+Missing/malformed `DATABASE_URL`, invalid `APP_ENV`, or invalid `LOG_LEVEL` prevents startup with sanitized field diagnostics. Valid configuration pointing at a temporarily unavailable database still allows startup and liveness. Initial waits are bounded by a five-second readiness deadline, one-second pool acquisition, two-second connection/statement limits, and a one-second lock limit. These are conservative failure bounds, not performance benchmark results. Revision matching is not a complete schema-drift audit.
 
 ## 5. Run checks
 
@@ -128,11 +167,25 @@ pnpm --dir apps/web build
 
 uv run --project apps/backend ruff check --config apps/backend/pyproject.toml apps/backend
 uv run --project apps/backend ruff format --check --config apps/backend/pyproject.toml apps/backend
-uv run --project apps/backend mypy --config-file apps/backend/pyproject.toml apps/backend/src apps/backend/scripts
+uv run --project apps/backend mypy --config-file apps/backend/pyproject.toml apps/backend/src apps/backend/scripts apps/backend/migrations
 uv run --project apps/backend pytest -c apps/backend/pyproject.toml apps/backend/tests
 ```
 
-All passed locally for S1-02; pytest reported 11 passing tests. The frontend check generates Next route types before invoking TypeScript. The frontend build produces a static starter route. No hosted CI has been configured or run.
+S1-03 fast backend checks pass with 22 tests; they supply synthetic configuration and need no live database. Frontend code is unchanged, so its successful S1-02 checks were not repeated. No hosted CI has been configured or run.
+
+### Real-database verification
+
+After the Compose database is healthy, run:
+
+```powershell
+uv run --project apps/backend --locked python apps/backend/scripts/check_database.py
+# Additionally tests outage/recovery and persistence; coordinate this brief interruption:
+uv run --project apps/backend --locked python apps/backend/scripts/check_database.py --restart-service
+```
+
+The script checks the local Docker context, project/service labels, loopback mapping, and running-container configuration before deriving credentials internally from Compose. It ignores arbitrary backend connection URLs as test targets. It creates a unique `st_test_...` database, runs migration/readiness checks there, and removes only that database afterward. Destructive schema scenarios never run against the development database. Missing prerequisites or cleanup failures produce a nonzero exit; a retained disposable database name is reported if cleanup fails.
+
+Checks cover missing/current/mismatched revisions, repeated upgrade, downgrade/re-upgrade on an empty schema, refusal to downgrade a populated schema, preserving unmanaged/checkpoint-fixture objects during autogeneration, query timeout cleanup, and recovery. With `--restart-service`, the script stops only the project `db` service and restarts it in a finally block, then checks readiness and a persisted synthetic marker. Do not run concurrent database suites or use the restart flag during active project work. No volume is deleted.
 
 ### Manual checks for the owner
 
@@ -146,9 +199,13 @@ The owner requested script-first verification to conserve tokens. The agent must
 
 These owner checks remain pending until the owner reports the result. The prior S1-02 browser inspection is historical evidence, not permission for future browser use. Future interactive changes will get an appropriately scoped manual checklist and meaningful automated tests.
 
-### PostgreSQL status
+### Database troubleshooting
 
-There is no project Compose configuration, database connection, or migration runner yet. S1-03 will extend this guide with Docker prerequisites, placeholder configuration, database startup, migrations, readiness, and stop/start persistence checks. Do not run the future-contract database commands from the design document as if they were implemented. Application liveness currently works without PostgreSQL.
+- Docker unavailable: start the engine and select the intended local Linux-container context; do not switch to an unrelated remote database.
+- Authentication failure after env changes: restore the matching local credential or deliberately rotate it inside PostgreSQL. Changing initialization variables cannot repair an existing volume.
+- Schema missing/mismatch: check the configured database and `alembic current`, then apply the reviewed migrations. Do not stamp or delete data to force a green readiness response.
+- Readiness unavailable with otherwise correct credentials on Windows: confirm the selector loop argument is present.
+- Migration failure: check connectivity, role permissions, and schema contents. Driver errors are sanitized; unexpected schema contents are not automatically dropped.
 
 ## 6. Understand the implementation
 
@@ -156,10 +213,13 @@ There is no project Compose configuration, database connection, or migration run
 | --- | --- |
 | `apps/web/src/app/page.tsx` | Honest starter page; no API calls |
 | `apps/web/src/app/layout.tsx`, `globals.css` | Shared document metadata and styling |
-| `apps/backend/src/sourcethread/main.py` | Application factory and ASGI entry point |
+| `apps/backend/src/sourcethread/main.py` | ASGI entry point; validates startup settings |
+| `apps/backend/src/sourcethread/application.py` | Import-safe factory and database resource lifecycle |
+| `apps/backend/src/sourcethread/db/` | Async engine/session ownership, readiness, migration metadata |
+| `apps/backend/migrations/` | Explicit synchronous schema migration lifecycle |
 | `apps/backend/src/sourcethread/core/config.py` | Typed configuration and sanitized startup errors |
 | `apps/backend/src/sourcethread/core/request_logging.py` | Request IDs, safe error responses, allowlisted logs |
-| `apps/backend/src/sourcethread/api/health.py` | Dependency-free liveness contract |
+| `apps/backend/src/sourcethread/api/health.py` | Liveness and dependency/schema readiness contracts |
 | `apps/backend/tests/` | Configuration and API behavior checks |
 
 The factory accepts settings and a logger explicitly. This keeps tests isolated without changing the process-wide root logger. A single module-level application is still exported for Uvicorn. Pure ASGI middleware was chosen so request tracking does not depend on a request-body buffering layer; later streaming behavior still needs its own tests.
@@ -194,4 +254,4 @@ If staging reveals an unintended file, unstage that specific path with `git rest
 
 After a reviewed commit, the next recommended step is publishing the topic branch and opening a PR, then merging after review. See the [remote publication sequence](../delivery/git-workflow.md#remote-publication-sequence); committing locally alone does not update GitHub.
 
-Keep `.venv`, `node_modules`, `.next`, caches, local `.env` files, and tool downloads out of Git. The next scoped task is S1-03: dedicated PostgreSQL, migrations, and readiness. It has not started.
+Keep `.venv`, `node_modules`, `.next`, caches, local `.env` files, and tool downloads out of Git. S1-03 is now awaiting review and commit. Suggested commit: `feat(database): add local PostgreSQL migrations and readiness`, including `S1-03` and validation in the body. Suggested paths are `README.md`, `apps/backend`, `infra/compose.yaml`, `infra/.env.example`, `docs/decisions/0004-foundation-toolchain-and-development-contracts.md`, `docs/design/foundation.md`, `docs/delivery/roadmap.md`, `docs/delivery/stages/01-foundation.md`, `docs/delivery/stages/01-03-database-review-plan.md`, and this guide. Inspect explicit staged paths before committing; ignored env files and caches must remain excluded. Recommend a topic-branch push and PR to `main` after owner review/commit; do not execute them automatically. S1-04 planning follows that review cycle.
