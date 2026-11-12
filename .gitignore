@@ -13,6 +13,7 @@ __pycache__/
 .ruff_cache/
 node_modules/
 .next/
+.next-http-check/
 dist/
 coverage/
 *.tsbuildinfo

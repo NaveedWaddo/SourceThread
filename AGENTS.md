@@ -38,7 +38,9 @@ Document consequential architecture choices with context, alternatives, evidence
 
 ## Progressive task execution
 
-Follow the seven-stage roadmap. Before a stage, break its capabilities into small dependency-ordered tasks. Before each task, explain its outcome, meaningful alternatives, recommended approach, and completion checks. Implement one task at a time by default, verify relevant behavior, review the diff, and record a short learning/completion note. Leave changes uncommitted for owner review; suggest a focused commit and commit only when the owner explicitly asks. Refine later stages when they approach; do not build the whole product in one pass.
+Follow the seven-stage roadmap one small task at a time. For routine work, give a brief plan in chat with the intended change and how to verify it, then focus on implementation and checks. Reserve detailed written plans for explicit requests or decisions whose tradeoffs need a lasting record.
+
+Record the result, checks, and any open item once in the stage tracker. Update the setup guide, PRD, or design record only when the change affects what that document describes. Keep routine engineering explanations in chat.
 
 Keep stage files as the authoritative task tracker. Mark work Done only with actual completion evidence; a planning document is not an implemented feature. Routine reversible work does not require repeated permission requests. Raise material ambiguity before dependent work.
 

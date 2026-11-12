@@ -1,6 +1,6 @@
 # Stage 1 — Implementation Foundation
 
-Stage status: In progress — S1-01 and S1-02 complete; S1-03 implemented and verified, awaiting owner review and commit.
+Stage status: In progress — S1-01 through S1-03 complete; S1-04 implemented and script-verified, awaiting owner UI checks, review, and commit.
 
 Date: 8 November 2026
 
@@ -20,8 +20,8 @@ Proposed architecture choices remain proposals until the relevant task records a
 | --- | --- | --- | --- |
 | S1-01 | Define foundation layout, toolchain, and development contracts | Current product and architecture documents | Done |
 | S1-02 | Scaffold frontend and backend with configuration and basic health | S1-01 | Done |
-| S1-03 | Establish required local dependencies and migration lifecycle | S1-02 | Awaiting review |
-| S1-04 | Demonstrate a frontend-to-API interaction and failure state | S1-03 | Planned |
+| S1-03 | Establish required local dependencies and migration lifecycle | S1-02 | Done |
+| S1-04 | Demonstrate a frontend-to-API interaction and failure state | S1-03 | Awaiting review |
 | S1-05 | Configure relevant automated checks and CI | S1-04 | Planned |
 | S1-06 | Verify setup instructions and review the stage | S1-05 | Planned |
 
@@ -102,7 +102,7 @@ Integration records: [architecture PR #1](https://github.com/NaveedWaddo/SourceT
 
 **Learning focus:** Schema history, persistent volumes, dependency readiness, and safe local setup.
 
-**Implementation evidence — 10 November 2026 (awaiting review/commit):**
+**Implementation evidence — 10 November 2026 (recorded before owner review/commit):**
 
 - Verified local Linux Docker Engine 29.9.3/Compose 5.7.0, the unused project port, absence of existing project containers/volumes, and the accepted PostgreSQL 18.6 image digest. Started `sourcethread/db` on `127.0.0.1:5433` with volume `sourcethread_postgres_data` mounted at `/var/lib/postgresql`. Existing native PostgreSQL was not used or altered.
 - Created ignored local database credentials and appended the required URL without replacing existing backend settings. Confirmed local env files remain ignored. Examples contain no working secret.
@@ -118,9 +118,13 @@ Integration records: [architecture PR #1](https://github.com/NaveedWaddo/SourceT
 
 **Review/Git handoff:** No staging, commit, push, or PR action is authorized by implementation approval. Suggested commit: `feat(database): add local PostgreSQL migrations and readiness`, with `S1-03` and the validation summary in its body. Reviewed scope: `infra/compose.yaml`, `infra/.env.example`, backend source/dependencies/migrations/scripts/tests/README, root README, and the changed delivery/design/development documents. Local env files and generated environments/caches must remain excluded. After owner review and an authorized commit, recommend pushing this topic branch and opening a PR to `main`; merge only after review. S1-04 has not started.
 
+**Integration update — 10 November 2026:** The owner committed S1-03 as `696cea9` and [PR #3](https://github.com/NaveedWaddo/SourceThread/pull/3) merged into `main` at `c26f2a9`. Fresh GitHub/remote inspection confirmed integration before S1-04 began. S1-03 is Done; the original pre-commit handoff above is historical evidence. Outstanding owner UI checks are not silently marked passed.
+
 ## 6. S1-04 — Connect UI and API
 
 **Outcome:** The browser performs a small real API interaction and presents both success and failure clearly.
+
+**Review plan:** [S1-04 frontend/API connection plan](01-04-api-connection-review-plan.md), approved 10 November 2026. Uses native fetch, local React state, a narrow Next.js route handler, and script-based verification plus owner-run UI checks. S1-03 integration is confirmed; implementation is on `codex/s1-04-api-connection` from updated remote main. Approval does not authorize commits or publication.
 
 **Plan:** Implement the chosen routing/proxy arrangement, a typed response contract, and loading/success/error states. Use a development-oriented connection/status view, not a pretend chat product. Handle unavailable backend responses visibly.
 
@@ -128,7 +132,21 @@ Integration records: [architecture PR #1](https://github.com/NaveedWaddo/SourceT
 
 **Learning focus:** Browser/server boundaries, API contracts, error handling, and local request routing.
 
-**Evidence:** Not started.
+**Implementation evidence — 10 November 2026 (awaiting owner review/commit):**
+
+- Verified S1-03's merged PR #3 and created `codex/s1-04-api-connection` from remote main `c26f2a9`. Preserved the existing plan/tracker edits and local configuration. No backend source, database schema, dependency versions, or lockfiles changed.
+- Added the development-only `/dev/connection` view using native fetch and local React state. It provides explicit checks, loading, readiness/dependency failure, transport failure, Retry, and a validated request ID. In-flight work is aborted on unmount; there is no polling or automatic retry loop. Component rendering and keyboard behavior still require owner checks.
+- Added fixed `GET /api/v1/health/ready` forwarding with server-only validated `API_ORIGIN`, no caching, allowlisted bodies/headers, and sanitized transport errors. The server rejects raw HTML, inconsistent status/body pairs, redirects, and unexpected response shapes. Browser credentials/query strings are not forwarded. The seven-second upstream and ten-second browser deadlines are failure bounds, not measured performance claims.
+- Passed `pnpm --dir apps/web check` with explicitly selected Node 24.22.2/pnpm 12.18.0: ESLint, Next route generation/TypeScript, **24 focused tests**, and production build. Tests cover all readiness variants, configuration/payload rejection, deadline, cancellation, and retry helpers. Node's built-in TypeScript support avoided another testing dependency.
+- Passed `pnpm --dir apps/web check:http --real-api`: a separate production build and actual Next server exercised all readiness variants, malformed HTML/JSON, contradictory status, redirects, seven-second timeout, outage/recovery, no-store/request-ID/header handling, production diagnostic-page 404, and absence of the configured origin from client JavaScript. Controlled fixtures establish the forwarding contract, not database behavior.
+- The same HTTP command separately verified **Next → real FastAPI → migrated PostgreSQL**, stopped only its owned API, observed safe 502, restarted that API, and recovered to 200 without restarting the web server. The same build accepted a different runtime origin. Script-owned processes were cleaned up; the shared development database was neither reset nor stopped. Generated framework references were restored to the ordinary `.next` location.
+- Updated root/component onboarding, the canonical development guide, accepted foundation details, and roadmap. The HTTP script uses `.next-http-check` to avoid replacing a dev build; shared type files mean check/build commands must run sequentially. No browser was launched. Backend unit tests were not repeated because backend code did not change; its real integration was checked above. Hosted CI remains S1-05.
+- Learning note: TypeScript types cannot validate a network response. Runtime validation, preserved 503 dependency failures, transport error normalization, and independent deadlines each solve different failure modes. Helper tests, production HTTP checks, real dependency checks, and manual UI checks establish different evidence; none is a latency benchmark.
+- Final diff review checked all 23 changed/new paths for whitespace and local documentation links, confirmed private configuration/build/log paths remain ignored, and confirmed the Git index is empty. No secrets or generated outputs are included in the suggested commit scope.
+
+**Pending owner checks:** Follow the [manual checklist](../../development/local-development.md#manual-checks-for-the-owner): ready/loading feedback, keyboard use, narrow/wide layout, backend-stop error, Retry after restart, and navigation during a request. No visual or React interaction pass is claimed. Review the unstaged diff/new files before committing.
+
+**Git handoff:** Suggested commit: `feat(web): connect frontend to API readiness`, with `S1-04` and validation in its body. Exact reviewed scope: `.gitignore`, `README.md`, `apps/web/.env.example`, `apps/web/README.md`, `apps/web/eslint.config.mjs`, `apps/web/next.config.ts`, `apps/web/package.json`, `apps/web/tsconfig.json`, `apps/web/src/app/page.tsx`, `apps/web/src/app/api/v1/health/ready/route.ts`, `apps/web/src/app/dev/connection/page.tsx`, `apps/web/src/app/dev/connection/connection-check.tsx`, `apps/web/src/lib/health/config.ts`, `apps/web/src/lib/health/contract.ts`, `apps/web/src/lib/health/forward.ts`, `apps/web/src/lib/health/client.ts`, `apps/web/tests/health.test.ts`, `apps/web/scripts/check-http.mjs`, `docs/design/foundation.md`, `docs/development/local-development.md`, `docs/delivery/roadmap.md`, this tracker, and `docs/delivery/stages/01-04-api-connection-review-plan.md`. Leave all changes unstaged and uncommitted. After owner checks/review and an authorized commit, recommend pushing the topic branch and opening a focused PR to `main`; merge after review. No commit, push, PR creation, or merge is executed in this task. S1-05 implementation has not begun.
 
 ## 7. S1-05 — Automated checks and CI
 
