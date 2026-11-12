@@ -1,6 +1,6 @@
 # SourceThread frontend
 
-Next.js App Router with TypeScript and Tailwind. The starter page links to a development-only API connection check. Accounts, uploads, and conversations are not implemented yet.
+Next.js App Router with TypeScript and Tailwind. The home page links to private collections and a development-only API connection check. For accounts, follow [the local sign-in instructions](../../docs/development/local-development.md#sign-in-to-private-collections).
 
 Start with the [shared setup guide](../../docs/development/local-development.md) for tool versions, installation, environment files, and troubleshooting. It is the source of truth for onboarding. Commands below run from the **repository root**; inside `apps/web`, omit `--dir apps/web`.
 

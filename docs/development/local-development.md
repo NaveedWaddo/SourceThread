@@ -88,7 +88,7 @@ uv run --project apps/backend alembic -c apps/backend/alembic.ini upgrade head
 uv run --project apps/backend alembic -c apps/backend/alembic.ini current
 ```
 
-Expected revision: `0001_application_schema (head)`. Repeating `upgrade head` is safe. It creates the `app` schema, with the revision table in `public`; no feature tables exist yet. Do not use `stamp` to conceal a schema mismatch or autogenerate changes without review.
+Expected revision: `0003_local_sessions (head)`. Repeating `upgrade head` is safe. PostgreSQL 18 stores accounts and collections in `app` and the migration revision in `public`.
 
 The project is `sourcethread`, the service is `db`, and the named volume is `sourcethread_postgres_data`. The database binds only to `127.0.0.1:5433`. PostgreSQL 18 stores major-specific data beneath the mounted `/var/lib/postgresql` directory. The image is pinned by tag and verified digest. The official image's bootstrap role is a superuser inside this isolated development container; production migration/runtime privilege separation remains deployment work.
 
@@ -101,6 +101,14 @@ docker compose --env-file infra/.env -f infra/compose.yaml up -d --wait db
 ```
 
 There is no automatic destructive reset command. Existing native PostgreSQL installations are not used or changed.
+
+### Sign in to private collections
+
+Install the updated backend lockfile (`uv sync --project apps/backend --locked`), run the PostgreSQL migration above (`alembic upgrade head`), and start the API and web app. Open [private collections](http://localhost:3000/collections) and choose **Create account**. Use a username and a password of 15–128 characters. Save the recovery code in a password manager, then sign in.
+
+FastAPI verifies credentials locally. Sessions expire after seven days and sign-out revokes the current session. **Forgot password?** accepts the saved recovery code, changes the password, revokes all sessions for that account and issues a replacement code. Existing collection ownership stays attached to its original account ID. Historical external accounts are never automatically claimed by a matching username.
+
+For the manual check, create and rename a collection as account A and copy its open-page URL. Sign out, sign in as B, and open that URL. B should see “Collection not found” and only B’s collections in the list. Signing back in as A should restore A’s collection.
 
 ## 3. Start the processes
 
@@ -116,7 +124,7 @@ pnpm --dir apps/web dev
 uv run --project apps/backend uvicorn sourcethread.main:app --reload --reload-dir apps/backend/src --host 127.0.0.1 --port 8000 --loop asyncio:SelectorEventLoop --no-access-log
 ```
 
-Open [the local frontend](http://localhost:3000). It clearly identifies itself as a workspace in development. No accounts, uploads, chat, or model integration exists yet.
+Open [the local frontend](http://localhost:3000). Select **Open my collections** to sign in or create a local account.
 
 Follow its development-only connection-check link, or open [the connection page](http://localhost:3000/dev/connection). Click **Check connection** to request real API/database readiness. The page makes no automatic requests. It distinguishes ready, database/schema not ready, unreachable API, timeout, and unexpected response; failures offer **Retry**. The view returns 404 in production, while the health forwarding route remains available.
 

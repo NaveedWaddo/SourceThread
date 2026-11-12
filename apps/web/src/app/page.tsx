@@ -41,9 +41,9 @@ export default function Home() {
         <p className="mt-7 max-w-xl text-lg leading-relaxed text-stone-600">
           A place to bring your sources together, explore questions, and find answers you can verify.
         </p>
-        <p className="mt-5 max-w-xl text-sm leading-relaxed text-stone-600">
-          Your workspace is taking shape. Accounts, document uploads, and conversations are coming later.
-        </p>
+        <Link href="/collections" className="mt-6 inline-block rounded-md bg-emerald-900 px-5 py-3 font-medium text-white">
+          Open my collections
+        </Link>
 
         <section className="mt-16 border-t border-stone-300/70 pt-6 sm:mt-20" aria-labelledby="planned-heading">
           <h2 id="planned-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-stone-500">What we&apos;re building toward</h2>

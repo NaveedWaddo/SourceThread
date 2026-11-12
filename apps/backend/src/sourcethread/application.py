@@ -4,8 +4,13 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from starlette.responses import JSONResponse, Response
 
+from sourcethread.api.accounts import router as account_router
+from sourcethread.api.collections import router as collections_router
 from sourcethread.api.health import router as health_router
 from sourcethread.core.config import Settings, load_settings
 from sourcethread.core.request_logging import RequestLoggingMiddleware, create_request_logger
@@ -42,9 +47,19 @@ def create_app(
         openapi_url="/openapi.json" if config.app_env != "production" else None,
     )
     application.state.settings = config
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, error: RequestValidationError) -> Response:
+        if request.url.path.startswith("/api/v1/auth/"):
+            # FastAPI's default error includes the rejected input, potentially a password.
+            return JSONResponse({"detail": "Invalid account details."}, status_code=422)
+        return await request_validation_exception_handler(request, error)
+
     application.add_middleware(
         RequestLoggingMiddleware,
         logger=request_logger or create_request_logger(config.log_level),
     )
     application.include_router(health_router)
+    application.include_router(account_router)
+    application.include_router(collections_router)
     return application

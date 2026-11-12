@@ -64,6 +64,8 @@ class RequestLoggingMiddleware:
                     for key, value in message.get("headers", [])
                     if key.lower() != b"x-request-id"
                 ]
+                if scope["path"].startswith(("/api/v1/collections", "/api/v1/me", "/api/v1/auth/")):
+                    headers.append((b"cache-control", b"private, no-store"))
                 message = {
                     **message,
                     "headers": [*headers, (b"x-request-id", request_id.encode("ascii"))],

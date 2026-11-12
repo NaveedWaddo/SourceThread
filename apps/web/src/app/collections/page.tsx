@@ -1,0 +1,112 @@
+import Link from "next/link";
+import { access, list, open, type Access, type Problem } from "@/lib/collections";
+import { saveCollection } from "./actions";
+import { signOut } from "@/app/auth/actions";
+import { SubmitButton } from "./submit-button";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Private collections | SourceThread" };
+
+const link = "font-medium text-emerald-900 underline underline-offset-4";
+const panel = "mt-6 rounded-xl border border-stone-300 bg-white/60 p-5 sm:p-7";
+const messages = {
+  unavailable: "Collections are temporarily unavailable. Try again shortly.",
+  missing: "Collection not found.",
+  invalid: "Check the collection name or return to your collection list.",
+  changed: "Your account changed. Your current collections are shown below.",
+  logout: "Sign-out could not be confirmed. Please try again.",
+};
+
+function SignIn() {
+  return <section className={panel}>
+    <p>Sign in to open your private collections.</p>
+    <div className="mt-4 flex gap-5">
+      <Link className={link} href="/auth/login">Sign in</Link>
+      <Link className={link} href="/auth/register">Create account</Link>
+    </div>
+  </section>;
+}
+
+function Failure({ problem }: { problem: Problem }) {
+  if (problem === "signin") return <SignIn />;
+  return <section className={panel} role="alert">
+    <p>{messages[problem]}</p>
+    <Link className={link} href="/collections">Return to collections</Link>
+  </section>;
+}
+
+function NameForm({ subject, collection }: {
+  subject: string; collection?: { id: string; name: string };
+}) {
+  return <form action={saveCollection.bind(null, subject, collection?.id ?? null)} className={panel}>
+    <label htmlFor="name" className="block font-medium">
+      {collection ? "Rename collection" : "New collection"}
+    </label>
+    <div className="mt-3 flex flex-wrap gap-3">
+      <input id="name" name="name" required maxLength={120} defaultValue={collection?.name}
+        placeholder="Collection name" className="min-w-0 flex-auto rounded-md border border-stone-400 bg-white px-3 py-2" />
+      <SubmitButton label={collection ? "Save name" : "Create collection"} />
+    </div>
+  </form>;
+}
+
+async function Library({ session, before }: { session: Access; before?: string }) {
+  const result = await list(session, before);
+  if (!result.ok) return <Failure problem={result.problem} />;
+  const { items, next_before } = result.data;
+  return <>
+    <NameForm subject={session.subject} />
+    <section className={panel} aria-label="Your collections">
+      {items.length ? <ul className="divide-y divide-stone-200">
+        {items.map(item => <li key={item.id} className="py-3">
+          <Link className={link + " break-words"} href={"/collections?open=" + item.id}>
+            {item.name}
+          </Link>
+        </li>)}
+      </ul> : <p>{before ? "No older collections." : "Your library is empty. Create your first collection above."}</p>}
+      {(before || next_before) && <nav aria-label="Collection pages" className="mt-4 flex gap-6">
+        {before && <Link href="/collections" className={link}>Newest collections</Link>}
+        {next_before && <Link className={link} href={"/collections?before=" + next_before}>Older collections</Link>}
+      </nav>}
+    </section>
+  </>;
+}
+
+async function Detail({ session, id }: { session: Access; id: string }) {
+  const result = await open(session, id);
+  if (!result.ok) return <Failure problem={result.problem} />;
+  return <>
+    <Link className={link} href="/collections">Back to collections</Link>
+    <h2 className="mt-6 break-words font-serif text-3xl">{result.data.name}</h2>
+    <NameForm subject={session.subject} collection={result.data} />
+  </>;
+}
+
+export default async function CollectionsPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [session, query] = await Promise.all([access(), searchParams]);
+  const notice = typeof query.notice === "string" && Object.hasOwn(messages, query.notice)
+    ? messages[query.notice as keyof typeof messages] : undefined;
+  let content;
+  if (session.kind === "unavailable") {
+    content = <p role="status">Sign-in is currently unavailable.</p>;
+  } else if (session.kind === "signin" || query.notice === "signin") {
+    content = <SignIn />;
+  } else if (typeof query.open === "string") {
+    content = <Detail session={session} id={query.open} />;
+  } else {
+    content = <Library session={session} before={typeof query.before === "string" ? query.before : undefined} />;
+  }
+  return <main className="mx-auto min-h-svh max-w-3xl px-6 py-10 sm:py-14">
+    <nav className="flex justify-between text-sm">
+      <Link href="/" className={link}>SourceThread</Link>
+      {session.kind === "authenticated" && (
+        <form action={signOut}><button className={link}>Sign out</button></form>
+      )}
+    </nav>
+    <h1 className="mb-6 mt-12 font-serif text-4xl">Private collections</h1>
+    {notice && <p role="status">{notice}</p>}
+    {content}
+  </main>;
+}

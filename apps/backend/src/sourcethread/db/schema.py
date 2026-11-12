@@ -3,11 +3,11 @@
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from alembic.util.exc import CommandError
-from sqlalchemy import MetaData
 
 from sourcethread.core.config import BACKEND_ROOT, ConfigurationError
+from sourcethread.db.models import Base
 
-metadata = MetaData(schema="app")
+metadata = Base.metadata
 
 
 def migration_config() -> Config:
