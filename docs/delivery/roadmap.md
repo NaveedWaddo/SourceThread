@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: Stage 1 is in progress. S1-01 and S1-02 are complete; S1-03 is implemented and verified, awaiting owner review and commit. Prior owner UI checks and hosted CI remain pending.
+Status: Stage 1 is in progress. S1-01 through S1-03 are complete; S1-04 is implemented and script-verified, awaiting owner UI checks, review, and commit. Hosted CI remains pending S1-05.
 
 Related: [PRD](../product/prd.md) · [Journeys](../product/user-journeys.md) · [Architecture](../design/architecture.md) · [Task template](task-template.md) · [Stage 1 tasks](stages/01-foundation.md)
 
@@ -73,12 +73,12 @@ Task states:
 
 Stages progress from Planned to In progress to Complete. Stage completion requires its exit evidence and relevant tasks, not simply an empty checklist. A delivered planning document does not mean an implementation task is complete. Avoid percentage estimates based on incomparable task counts.
 
-Use the [task template](task-template.md) inside each stage file. Its register holds status; task details hold scope and evidence. In completion notes, record the check commands/results, relevant limitations, and what was learned. Git is authoritative for commit identity; use a stable task ID in the commit body so a task can be found with `git log --all --grep=S1-01` without adding a commit's own hash to itself.
+For routine tasks, a short stage entry with the outcome, check result, and any open item is sufficient. Use the [task template](task-template.md) when more detail helps. Include the task ID in the commit body for Git history.
 
 ## 6. Current progress and next action
 
 Completed preparation: product brief, high-level PRD, user journeys, proposed architecture, initial ADRs, experiment backlog, and Git conventions. S1-01 completed the accepted foundation design and ADR-004 on 9 November 2026. S1-02 now supplies separately runnable web/API skeletons, dependency locks, configuration validation, request diagnostics, and local verification.
 
-Stage 1 is In progress: S1-01 and S1-02 are Done; S1-03 is Awaiting review. Stages 2–7 remain Planned. [Stage 1](stages/01-foundation.md) is the only stage decomposed into initial tasks; later stages will be detailed before their work begins.
+Stage 1 is In progress: S1-01 through S1-03 are Done; S1-04 is Awaiting review. Stages 2–7 remain Planned. [Stage 1](stages/01-foundation.md) is the only stage decomposed into initial tasks; later stages will be detailed before their work begins.
 
-**Next action: review and commit S1-03**, covering isolated local PostgreSQL, migration lifecycle, and readiness. Then plan S1-04, the browser-to-API interaction. That interaction and hosted CI are not implemented yet. Use the [local development guide](../development/local-development.md) to inspect and verify the current result.
+**Next action: owner UI checks, review, and commit S1-04**, covering the development connection view, same-origin API forwarding, and scripted success/failure/recovery verification. After its review/publication cycle, plan S1-05 automated checks and CI. Hosted CI is not implemented yet. Use the [local development guide](../development/local-development.md) to inspect and verify the current result.

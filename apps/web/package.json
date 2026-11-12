@@ -2,6 +2,7 @@
   "name": "sourcethread-web",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@12.18.0",
   "engines": {
     "node": "24.22.2",
@@ -13,8 +14,10 @@
     "start": "next start --hostname localhost --port 3000",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "next typegen && tsc --noEmit",
-    "check:quick": "pnpm run lint && pnpm run typecheck",
-    "check": "pnpm run check:quick && pnpm run build"
+    "test": "node --test tests/*.test.ts",
+    "check:quick": "pnpm run lint && pnpm run typecheck && pnpm run test",
+    "check": "pnpm run check:quick && pnpm run build",
+    "check:http": "node scripts/check-http.mjs"
   },
   "dependencies": {
     "next": "16.4.5",

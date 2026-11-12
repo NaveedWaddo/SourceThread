@@ -2,7 +2,7 @@
 
 Date: 9 November 2026
 
-Status: Accepted design for S1-01 following the owner's approval of the [review plan](../delivery/stages/01-01-foundation-review-plan.md). S1-02 is committed; S1-03 local database/migrations/readiness are verified and awaiting review/commit. Browser integration and CI remain pending their tasks.
+Status: Accepted design for S1-01 following the owner's approval of the [review plan](../delivery/stages/01-01-foundation-review-plan.md). S1-02/S1-03 are committed and merged. S1-04 connection behavior is implemented and script-verified, awaiting owner UI checks, review, and commit. CI remains S1-05 work.
 
 Decision: [ADR-004](../decisions/0004-foundation-toolchain-and-development-contracts.md). Progress: [Stage 1](../delivery/stages/01-foundation.md).
 
@@ -95,7 +95,13 @@ Run frontend and backend on the host for development. Run the project database i
 
 Check ports before startup. An occupied port requires an explicit configuration adjustment or a clear failure, not silent connection to a different application. Do not terminate unrelated processes to free a port.
 
-In S1-04, browser API calls use the web origin's `/api/v1/...` path. A thin Next.js rewrite/proxy forwards to the configured API origin. Avoid wildcard CORS as a substitute for designing this boundary. Direct developer calls to the API remain possible locally. Later SSE/cancellation paths must be verified through the actual ingress; a successful health JSON request proves only that interaction.
+In S1-04, the browser uses native fetch against its own origin's `GET /api/v1/health/ready`. A narrow Next.js route handler forwards to that fixed path on server-only `API_ORIGIN`. This refines the accepted thin forwarding boundary: a rewrite is shorter, but a handler can validate responses, normalize outages, and enforce a deadline. Direct cross-origin browser requests would introduce CORS configuration without helping this interaction. No backend rules move into Next.js.
+
+The browser keeps this one request in local React state; a global store and Axios add no needed capability here. Revisit TanStack Query when real collections/sources need shared server-data caching. Revisit routing when authentication, uploads, or SSE impose concrete requirements; this health check does not establish those future behaviors.
+
+The route uses the Node runtime, disables caching, and never forwards browser cookies, authorization, query parameters, or arbitrary headers. Redirects are not followed. Only recognized readiness bodies and a UUIDv4 backend request ID pass through; raw upstream text and extra fields do not. Client cancellation aborts forwarding where the server provides a cancellation signal. There is no polling or automatic retry loop.
+
+The `/dev/connection` view and its home-page link exist only in development; production requests to the view return 404. The forwarding health endpoint remains available in production. The owner's manual visual/interaction check is separate from scripted HTTP verification.
 
 Host database URLs use `127.0.0.1:5433`. Future container application processes would use `db:5432`; `localhost` inside a container refers to that container. Compose networking and production networking will be documented separately.
 
@@ -110,6 +116,8 @@ Host database URLs use `127.0.0.1:5433`. Future container application processes 
 | `LOG_LEVEL` | Validated level; default `INFO`; startup/errors must not print credentials |
 | `DATABASE_URL` | Introduced and required when S1-03 enables database functionality; Psycopg SQLAlchemy URL using `postgresql+psycopg` |
 | `infra/.env` | Untracked Compose settings for project-local database credentials and host-port override |
+
+`API_ORIGIN` must be an HTTP(S) origin without credentials, a path prefix, a query, or a fragment. Missing means the local default; an explicitly empty/malformed value fails configuration validation without echoing the value. Next.js validates at startup/build and the route validates runtime configuration defensively. The setting is read on the server, not embedded in client bundles; restart the server after changing it. Do not put it in `NEXT_PUBLIC_*` or `next.config.env`.
 
 Pydantic settings precedence is process environment, then explicit local env file, then safe defaults. Missing or invalid required configuration produces an actionable sanitized startup error. Add a secret-free `.env.example` for each owner, with instructions to fill placeholders; do not create a committed working password.
 
@@ -142,6 +150,20 @@ Generate a request ID for backend requests, return it in `X-Request-ID`, and inc
 
 Health routes report process/dependency state, not answer quality, access-policy completeness, or production readiness.
 
+### S1-04 forwarding contract
+
+| Upstream outcome | Web HTTP response |
+| --- | --- |
+| Ready, database/schema both `ok` | 200, validated readiness body |
+| Database `unavailable`, or database `ok` with schema `missing`/`revision_mismatch` | 503, validated `not_ready` body |
+| API unreachable | 502, `API_UNAVAILABLE` |
+| Non-JSON, malformed, contradictory, redirected, or otherwise unsupported response | 502, `INVALID_API_RESPONSE` |
+| Forwarding deadline expires | 504, `API_TIMEOUT` |
+| Invalid runtime origin configuration | 500, `API_CONFIGURATION_ERROR` (normally prevented at startup) |
+| Incoming request cancelled | 408, `REQUEST_CANCELLED`, if a response can still be delivered |
+
+Transport errors use `{ "error": { "code": "...", "message": "safe fixed text" } }`; browser text comes from local recognized codes, never arbitrary upstream messages. All forwarding responses use `Cache-Control: no-store`. A valid readiness failure is distinct from an unreachable service. The API's five-second readiness bound sits inside a seven-second forwarding deadline and ten-second browser deadline. These are initial failure bounds, not benchmark measurements. Browser cancellation on unmount is silent; users retry explicitly after an error.
+
 ## 8. Developer commands to implement
 
 Commands below run from the repository root. S1-02 web/backend and S1-03 database/migration commands are verified. None were executed during S1-01.
@@ -158,6 +180,9 @@ Commands below run from the repository root. S1-02 web/backend and S1-03 databas
 | Stop database, retain volume | `docker compose --env-file infra/.env -f infra/compose.yaml stop db` |
 | Frontend static/build checks | `pnpm --dir apps/web lint`, `pnpm --dir apps/web typecheck`, `pnpm --dir apps/web build` |
 | Frontend aggregate checks | `pnpm --dir apps/web check` (or `check:quick` without the build) |
+| Frontend focused behavior tests | `pnpm --dir apps/web test` (Node's built-in runner with TypeScript stripping) |
+| Real Next HTTP contract checks | `pnpm --dir apps/web check:http` (isolated production build and controlled upstream fixtures) |
+| Next plus real API/database recovery | `pnpm --dir apps/web check:http --real-api` (requires configured backend and migrated database) |
 | Backend aggregate checks | `uv run --project apps/backend --locked python apps/backend/scripts/check.py` |
 | Isolated real-database checks | `uv run --project apps/backend --locked python apps/backend/scripts/check_database.py` (add `--restart-service` for coordinated outage/persistence verification) |
 | Backend lint | `uv run --project apps/backend ruff check --config apps/backend/pyproject.toml apps/backend` |
@@ -182,4 +207,4 @@ No provider requests, cloud provisioning, runtime benchmark, Docker startup, or 
 
 Application dependency graphs are locked for S1-02/S1-03. Providers, identity integration, cloud, budget, quota edge policies, source formats, checkpoint integration, retrieval deployment, worker scheduling, and production operating limits remain assigned to their owning tasks. Approval of the foundation does not imply accepting those decisions.
 
-Next: review/commit S1-03, then plan S1-04. S1-03 uses an explicit selector loop for Psycopg async access on Windows, without changing process-global policies. S1-02 uses HTTPX2 because the resolved Starlette test client prefers it; TypeScript 6 and ESLint 9 satisfy the current lint plugins' declared compatibility. Uvicorn's raw access log is disabled so it cannot duplicate application diagnostics with raw query strings.
+S1-03 is integrated through PR #3. S1-04 implements the forwarding boundary and development connection view; its current review/verification state is recorded in the Stage 1 tracker. S1-03 uses an explicit selector loop for Psycopg async access on Windows, without changing process-global policies. S1-02 uses HTTPX2 because the resolved Starlette test client prefers it; TypeScript 6 and ESLint 9 satisfy the current lint plugins' declared compatibility. Uvicorn's raw access log is disabled so it cannot duplicate application diagnostics with raw query strings.

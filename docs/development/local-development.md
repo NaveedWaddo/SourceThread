@@ -1,6 +1,6 @@
 # Local development
 
-Updated and verified on Windows/PowerShell on 10 November 2026 for S1-03. Run commands from the repository root. The backend uses an isolated PostgreSQL container; browser-to-API integration remains S1-04 work. S1-03 changes are currently awaiting review/commit and are not yet available from a fresh remote clone.
+Updated on Windows/PowerShell on 10 November 2026 for S1-04. Run commands from the repository root. The backend uses an isolated PostgreSQL container; the frontend has a development-only connection view and a same-origin API route. S1-03 is merged; S1-04 changes remain local for owner review and are not yet available from a fresh remote clone.
 
 This is the canonical whole-repository setup guide. The root README points here; [frontend](../../apps/web/README.md) and [backend](../../apps/backend/README.md) READMEs provide short component references. Keep machine prerequisites and cross-service setup here instead of maintaining three full copies.
 
@@ -13,7 +13,7 @@ git clone https://github.com/NaveedWaddo/SourceThread.git
 cd SourceThread
 ```
 
-Use `main`, the repository's default integration branch. The owner committed and published S1-02; [scaffold PR #2](https://github.com/NaveedWaddo/SourceThread/pull/2) records its integration. If inspecting that PR before it merges, use its feature branch; after merge, a normal clone of `main` includes the skeleton. Do not switch branches over unrelated uncommitted work.
+Use `main`, the repository's default integration branch. [Scaffold PR #2](https://github.com/NaveedWaddo/SourceThread/pull/2) and [database PR #3](https://github.com/NaveedWaddo/SourceThread/pull/3) record completed integration. S1-04 is on `codex/s1-04-api-connection` locally; use its PR branch once published to review it before merge. Do not switch branches over unrelated uncommitted work.
 
 A contributor's sequence is: clone → select pinned tools → install locked dependencies → configure only the needed settings → start processes → run checks. Generic commands should work on other platforms with compatible tools, but only Windows has been validated so far; clean-machine reproduction belongs to S1-06.
 
@@ -65,7 +65,9 @@ Commit both lockfiles with their manifests. Frozen/locked installs must fail if 
 
 On Windows, uv can report that it is copying files because its cache and project are on different drives. This fallback is safe; `--link-mode copy` makes that choice explicit if desired.
 
-The backend now requires `DATABASE_URL`, supplied through process environment or `apps/backend/.env`. Use `apps/backend/.env.example` as a reference; preserve existing local settings. The frontend still needs no configuration for its static starter page. Never commit real configuration or credentials.
+The backend requires `DATABASE_URL`, supplied through process environment or `apps/backend/.env`. Use `apps/backend/.env.example` as a reference; preserve existing local settings. Never commit real configuration or credentials.
+
+The frontend's server-only `API_ORIGIN` defaults to `http://127.0.0.1:8000`. For a different API port/origin, set it in `apps/web/.env.local` (see `.env.example`) or the web process environment and restart Next.js. Preserve existing settings; process variables take precedence over dotenv files. Use an HTTP(S) origin without credentials, path, query, or fragment. The browser always calls its own relative `/api/v1/health/ready` URL, so no browser CORS configuration is needed. Do not use `NEXT_PUBLIC_API_ORIGIN`. The starter page itself still runs without the API.
 
 Backend defaults: `APP_ENV=development`, `LOG_LEVEL=INFO`. Process environment overrides the backend project's `.env`, which overrides defaults. The editable development installation resolves this dotenv file relative to the backend source layout, independently of the terminal's working directory. Packaged deployment configuration must use explicit environment/secrets configuration in its own task.
 
@@ -116,6 +118,8 @@ uv run --project apps/backend uvicorn sourcethread.main:app --reload --reload-di
 
 Open [the local frontend](http://localhost:3000). It clearly identifies itself as a workspace in development. No accounts, uploads, chat, or model integration exists yet.
 
+Follow its development-only connection-check link, or open [the connection page](http://localhost:3000/dev/connection). Click **Check connection** to request real API/database readiness. The page makes no automatic requests. It distinguishes ready, database/schema not ready, unreachable API, timeout, and unexpected response; failures offer **Retry**. The view returns 404 in production, while the health forwarding route remains available.
+
 The API binds only to loopback. `--no-access-log` disables Uvicorn's raw URL logging; the application supplies structured request diagnostics with route templates and request IDs instead. Startup/server lifecycle messages remain plain Uvicorn logs. Streaming errors after headers have been sent need additional recovery/diagnostic design when streaming is implemented; this skeleton is not that implementation.
 
 Development API documentation is at [Swagger UI](http://127.0.0.1:8000/docs). Documentation/OpenAPI routes are disabled when `APP_ENV=production`; this setting alone does not make a production deployment. Stop each process with Ctrl+C in its terminal.
@@ -147,6 +151,14 @@ After migration, readiness returns HTTP 200 with `{"status":"ready","checks":{"d
 
 Missing/malformed `DATABASE_URL`, invalid `APP_ENV`, or invalid `LOG_LEVEL` prevents startup with sanitized field diagnostics. Valid configuration pointing at a temporarily unavailable database still allows startup and liveness. Initial waits are bounded by a five-second readiness deadline, one-second pool acquisition, two-second connection/statement limits, and a one-second lock limit. These are conservative failure bounds, not performance benchmark results. Revision matching is not a complete schema-drift audit.
 
+To check the same-origin path while Next.js is running:
+
+```powershell
+Invoke-RestMethod http://localhost:3000/api/v1/health/ready
+```
+
+A valid 200/503 readiness body and backend request ID are preserved. API connection failure becomes safe JSON with HTTP 502, unexpected upstream content becomes 502, and a seven-second upstream deadline becomes 504. The browser helper has a ten-second outer bound. See the [full forwarding contract](../design/foundation.md#s1-04-forwarding-contract).
+
 ## 5. Run checks
 
 Run the aggregate commands for review and, later, CI:
@@ -156,13 +168,14 @@ pnpm --dir apps/web check
 uv run --project apps/backend --locked python apps/backend/scripts/check.py
 ```
 
-The frontend runs ESLint, generated route types/TypeScript, and a production build. During edits, `pnpm --dir apps/web check:quick` skips the build. The backend runs Ruff lint, Ruff formatting verification, mypy, and pytest with the same Python interpreter selected by uv. Both stop on failure, return a nonzero exit status, and do not automatically rewrite source. Generated types/caches/build output are normal side effects. No new task-runner dependency is required.
+The frontend runs ESLint, generated route types/TypeScript, 24 focused contract/fetch tests, and a production build. During edits, `pnpm --dir apps/web check:quick` skips the build. The backend runs Ruff lint, Ruff formatting verification, mypy, and pytest with the same Python interpreter selected by uv. Both stop on failure, return a nonzero exit status, and do not automatically rewrite source. Generated types/caches/build output are normal side effects. No new task-runner dependency is required.
 
 Use individual commands to diagnose a failure rather than rerunning every check after every small edit:
 
 ```powershell
 pnpm --dir apps/web lint
 pnpm --dir apps/web typecheck
+pnpm --dir apps/web test
 pnpm --dir apps/web build
 
 uv run --project apps/backend ruff check --config apps/backend/pyproject.toml apps/backend
@@ -171,7 +184,23 @@ uv run --project apps/backend mypy --config-file apps/backend/pyproject.toml app
 uv run --project apps/backend pytest -c apps/backend/pyproject.toml apps/backend/tests
 ```
 
-S1-03 fast backend checks pass with 22 tests; they supply synthetic configuration and need no live database. Frontend code is unchanged, so its successful S1-02 checks were not repeated. No hosted CI has been configured or run.
+S1-03 fast backend checks passed with 22 tests; they supply synthetic configuration and need no live database. S1-04 changes only the frontend and documentation, with fresh frontend and real API integration checks recorded in the stage tracker. No hosted CI has been configured or run.
+
+### Frontend HTTP verification
+
+```powershell
+# Production Next route, controlled upstream fixtures; no backend/database required
+pnpm --dir apps/web check:http
+
+# Also test real FastAPI + migrated database, then owned API stop/restart recovery
+pnpm --dir apps/web check:http --real-api
+```
+
+Both commands build into ignored `.next-http-check`, start their own servers on temporary loopback ports, and stop only those processes. The second command requires `uv sync`, backend configuration, and an already running/migrated database; it performs read-only readiness queries and never resets or stops the database. It starts its own Uvicorn process, so your API on port 8000 need not be running. Failed prerequisites fail the command; default fixture-only mode explicitly reports that real API checks were not requested.
+
+The fixture checks cover all readiness variants, invalid JSON/HTML, contradictory status, redirects, timeout, backend outage/recovery, safe header/body handling, the production page's 404, and absence of the internal origin from client bundles. The real API check restarts only its owned API and proves recovery through the unchanged web server. Neither proves browser rendering or React interaction correctness.
+
+Run one check/build command at a time. The HTTP output directory avoids replacing a developer server's `.next` build; Next still adjusts shared type-reference files during build. The script restores its own generated changes afterward and preserves concurrent edits if detected. Avoid concurrent source/type-generation edits during that build. The normal aggregate check uses `.next`; stop the development frontend before that production build.
 
 ### Real-database verification
 
@@ -191,13 +220,23 @@ Checks cover missing/current/mismatched revisions, repeated upgrade, downgrade/r
 
 The owner requested script-first verification to conserve tokens. The agent must not open a browser or run browser automation unless explicitly asked. Static checks cannot establish appearance or end-to-end user behavior. For the current skeleton:
 
-1. Start the frontend and API in separate terminals using section 3.
+1. Start the migrated database, then frontend and API in separate terminals using section 3.
 2. Open `http://localhost:3000` yourself. Confirm the SourceThread heading and “Workspace in development” notice appear without a framework error overlay.
 3. Narrow the browser window, then widen it. Confirm text is readable, cards fit, and there is no horizontal overflow.
-4. Use the API command in section 4. Confirm HTTP 200, the exact JSON, and a request ID. The automated backend tests already check these properties in-process; this manual check verifies your local server startup.
-5. Stop both processes with Ctrl+C. Report the command, error text, and expected versus actual behavior if something fails; remove any secrets first.
+4. Open `/dev/connection`, focus the button with the keyboard, and activate it. Confirm a ready result and request ID. During a request the button should be disabled and say “Checking…”; on a fast local response this state may be brief. Confirm status text is readable and announced by assistive technology if available.
+5. Stop your API with Ctrl+C, then check again. Confirm an API-unreachable message and Retry. Restart the API and retry; it should recover without a page refresh. Do not stop unrelated services.
+6. Leave the connection page during a request and return; confirm no stale result or error appears. Check this page at narrow and wide widths too.
+7. Stop your web/API processes with Ctrl+C. Report the command, error text, and expected versus actual behavior if something fails; remove any secrets first.
 
-These owner checks remain pending until the owner reports the result. The prior S1-02 browser inspection is historical evidence, not permission for future browser use. Future interactive changes will get an appropriately scoped manual checklist and meaningful automated tests.
+These owner checks remain pending until the owner reports the result. The prior S1-02 browser inspection is historical evidence, not permission for future browser use. HTTP scripts and helper tests do not establish button rendering, keyboard usability, component cleanup, or layout correctness.
+
+### Connection troubleshooting
+
+- API unreachable: confirm the backend is running and `API_ORIGIN` matches its port. The browser-facing URL should still use the web origin.
+- Database/schema not ready: the API is reachable; use the database troubleshooting below rather than changing CORS or retrying indefinitely.
+- Unexpected response: confirm the origin points to FastAPI, not another server. HTML, redirects, and unsupported bodies are deliberately rejected.
+- Origin validation failure: use only an HTTP(S) origin and restart Next.js; do not paste a credential-bearing URL into diagnostics.
+- `/dev/connection` returns 404: expected under `next start`; use the development command for the UI. The HTTP check deliberately tests this production restriction.
 
 ### Database troubleshooting
 
@@ -212,6 +251,10 @@ These owner checks remain pending until the owner reports the result. The prior 
 | Location | Responsibility |
 | --- | --- |
 | `apps/web/src/app/page.tsx` | Honest starter page; no API calls |
+| `apps/web/src/app/dev/connection/` | Development-only connection view, local state, explicit retries |
+| `apps/web/src/app/api/v1/health/ready/route.ts` | Fixed same-origin forwarding endpoint |
+| `apps/web/src/lib/health/` | Runtime response validation, bounded forwarding and browser requests |
+| `apps/web/tests/`, `apps/web/scripts/check-http.mjs` | Helper correctness tests and real HTTP checks |
 | `apps/web/src/app/layout.tsx`, `globals.css` | Shared document metadata and styling |
 | `apps/backend/src/sourcethread/main.py` | ASGI entry point; validates startup settings |
 | `apps/backend/src/sourcethread/application.py` | Import-safe factory and database resource lifecycle |
@@ -254,4 +297,4 @@ If staging reveals an unintended file, unstage that specific path with `git rest
 
 After a reviewed commit, the next recommended step is publishing the topic branch and opening a PR, then merging after review. See the [remote publication sequence](../delivery/git-workflow.md#remote-publication-sequence); committing locally alone does not update GitHub.
 
-Keep `.venv`, `node_modules`, `.next`, caches, local `.env` files, and tool downloads out of Git. S1-03 is now awaiting review and commit. Suggested commit: `feat(database): add local PostgreSQL migrations and readiness`, including `S1-03` and validation in the body. Suggested paths are `README.md`, `apps/backend`, `infra/compose.yaml`, `infra/.env.example`, `docs/decisions/0004-foundation-toolchain-and-development-contracts.md`, `docs/design/foundation.md`, `docs/delivery/roadmap.md`, `docs/delivery/stages/01-foundation.md`, `docs/delivery/stages/01-03-database-review-plan.md`, and this guide. Inspect explicit staged paths before committing; ignored env files and caches must remain excluded. Recommend a topic-branch push and PR to `main` after owner review/commit; do not execute them automatically. S1-04 planning follows that review cycle.
+Keep `.venv`, `node_modules`, `.next`, `.next-http-check`, caches, local `.env` files, and tool downloads out of Git. S1-03 is committed as `696cea9` and merged through PR #3. For S1-04, suggest `feat(web): connect frontend to API readiness`, including `S1-04` and validation in the body. Reviewed paths are `.gitignore`, `README.md`, `apps/web`, `docs/design/foundation.md`, `docs/delivery/roadmap.md`, `docs/delivery/stages/01-foundation.md`, `docs/delivery/stages/01-04-api-connection-review-plan.md`, and this guide. Inspect the changes before staging; ignored env files and caches must remain excluded. Recommend pushing `codex/s1-04-api-connection` and opening a PR to `main` after owner review/commit, then merging after review. These are recommendations, not publication authorization. S1-05 planning follows the review cycle.

@@ -61,6 +61,9 @@ export default function Home() {
 
       <footer className="flex flex-wrap justify-between gap-3 border-t border-stone-300/70 py-6 text-xs text-stone-500">
         <span>SourceThread</span>
+        {process.env.NODE_ENV === "development" && (
+          <Link href="/dev/connection" className="underline underline-offset-4">Check API connection</Link>
+        )}
         <span>Your knowledge, connected.</span>
       </footer>
     </div>
