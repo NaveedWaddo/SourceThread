@@ -5,7 +5,7 @@ import { validateApiOrigin } from "@/lib/health/config";
 export type Collection = { id: string; name: string };
 type CollectionPage = { items: Collection[]; next_before: string | null };
 export type Access = { kind: "authenticated"; token: string; subject: string };
-export type Problem = "signin" | "unavailable" | "missing" | "invalid";
+export type Problem = "signin" | "unavailable" | "missing" | "invalid" | "tooLarge" | "invalidFile";
 type Result<T> = { ok: true; data: T } | { ok: false; problem: Problem };
 export const isId = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
@@ -36,22 +36,31 @@ function isPage(value: unknown): value is CollectionPage {
     (value.next_before === null || isId(value.next_before));
 }
 
-async function request<T>(
+export async function request<T>(
   auth: Access, suffix: string, validate: (value: unknown) => value is T,
-  mutation?: { method: "POST" | "PATCH"; name: string },
+  mutation?: { method: "POST" | "PATCH"; name: string } | { method: "POST"; file: File },
 ): Promise<Result<T>> {
   try {
     const url = new URL("/api/v1/collections" + suffix, validateApiOrigin(process.env.API_ORIGIN));
+    const headers = new Headers({ Authorization: "Bearer " + auth.token, Accept: "application/json" });
+    let body: BodyInit | undefined;
+    if (mutation && "file" in mutation) {
+      headers.set("Content-Type", "text/plain; charset=utf-8");
+      headers.set("X-Filename", encodeURIComponent(mutation.file.name));
+      body = mutation.file;
+    } else if (mutation) {
+      headers.set("Content-Type", "application/json");
+      body = JSON.stringify({ name: mutation.name });
+    }
     const response = await fetch(url, {
       method: mutation?.method ?? "GET",
-      headers: { Authorization: "Bearer " + auth.token, Accept: "application/json",
-        ...(mutation && { "Content-Type": "application/json" }) },
-      body: mutation ? JSON.stringify({ name: mutation.name }) : undefined,
+      headers, body,
       cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(8_000),
     });
     if (!response.ok) {
       const errors: Partial<Record<number, Problem>> = {
-        401: "signin", 404: "missing", 422: "invalid",
+        401: "signin", 404: "missing", 413: "tooLarge", 415: "invalidFile",
+        422: mutation && "file" in mutation ? "invalidFile" : "invalid",
       };
       return { ok: false, problem: errors[response.status] ?? "unavailable" };
     }

@@ -64,3 +64,23 @@ class Collection(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("app.accounts.id"))
     name: Mapped[str] = mapped_column(String(120))
+
+
+class Source(Base):
+    __tablename__ = "sources"
+    __table_args__ = (
+        Index("ix_sources_collection_id_id", "collection_id", "id"),
+        UniqueConstraint("collection_id", "filename", "sha256", name="uq_sources_upload"),
+        CheckConstraint(
+            "byte_size BETWEEN 1 AND 262144 AND octet_length(content) = byte_size",
+            name="ck_sources_size",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
+    collection_id: Mapped[UUID] = mapped_column(ForeignKey("app.collections.id"))
+    filename: Mapped[str] = mapped_column(String(240))
+    sha256: Mapped[str] = mapped_column(String(64))
+    byte_size: Mapped[int]
+    content: Mapped[bytes] = mapped_column(deferred=True)
+    status: Mapped[str] = mapped_column(String(24), server_default="uploaded")
