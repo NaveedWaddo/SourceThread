@@ -50,7 +50,7 @@ The owner explicitly deferred comparative benchmarks and latency/cost optimizati
 
 Prefer scripted checks and concise output to conserve the owner's token budget. Do not launch browsers, perform visual inspection, or run browser automation unless the owner explicitly requests it. Give the owner a short manual checklist for UI behavior and record those checks as pending until they report results. Do not claim lint, type checks, builds, or API tests prove visual behavior.
 
-Use the existing frontend and backend check entry points; rerun relevant failing checks after fixes and broader checks only when warranted. Preserve meaningful correctness/recovery tests. CI should reuse these commands when introduced in S1-05. Keep the root README as the entry point, shared setup in `docs/development/local-development.md`, and concise component READMEs linking to it; avoid duplicating full installation instructions. Add working database setup instructions with S1-03.
+Use the existing frontend and backend check entry points; rerun relevant failing checks after fixes and broader checks only when warranted. Preserve meaningful correctness/recovery tests. Run these commands locally during development. Revisit CI/CD when preparing the first production release. Keep the root README as the entry point, shared setup in `docs/development/local-development.md`, and concise component READMEs linking to it; avoid duplicating full installation instructions. Add working database setup instructions with S1-03.
 
 ## Git history and publication
 
