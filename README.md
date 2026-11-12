@@ -2,7 +2,7 @@
 
 A private conversational knowledge workspace for investigating documents and web pages, comparing sources, and producing answers and reports with verifiable evidence.
 
-**Status:** S1-03 is merged. S1-04 frontend/API connection is implemented and script-verified, awaiting owner review and commit. There is no deployed product or AI behavior yet. Owner visual/interaction checks remain pending.
+**Status:** Stage 2 implements local username/password sign-in and private collections for local review. Follow the [local setup](docs/development/local-development.md#sign-in-to-private-collections) to use `/collections`.
 
 ## Run locally
 
