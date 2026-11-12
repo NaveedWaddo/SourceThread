@@ -151,6 +151,54 @@ def check_readiness(client: TestClient, schema: str | None, *, unavailable: bool
     )
 
 
+def check_text_upload(client: TestClient, target: Engine) -> None:
+    def user_headers() -> dict[str, str]:
+        credentials = {"username": uuid4().hex, "password": uuid4().hex}
+        require(
+            client.post("/api/v1/auth/register", json=credentials).status_code == 201,
+            "Signup failed",
+        )
+        grant = client.post("/api/v1/auth/login", json=credentials)
+        require(grant.status_code == 200, "Login failed")
+        return {"Authorization": "Bearer " + grant.json()["token"]}
+
+    owner, other = user_headers(), user_headers()
+    collection = client.post("/api/v1/collections", headers=owner, json={"name": "Upload check"})
+    require(collection.status_code == 201, "Collection setup failed")
+    path = f"/api/v1/collections/{collection.json()['id']}/sources"
+    headers = {"Content-Type": "text/plain", "X-Filename": "notes.txt"}
+    data = b"Line one\r\nLine two"
+    uploaded = client.post(path, headers=owner | headers, content=data)
+    require(uploaded.status_code == 201, "Upload failed")
+    retry = client.post(path, headers=owner | headers, content=data)
+    require(
+        retry.status_code == 200 and retry.json() == uploaded.json(), "Retry duplicated a source"
+    )
+    require(client.get(path, headers=other).status_code == 404, "Foreign collection listed")
+    require(
+        client.post(path, headers=other | headers, content=data).status_code == 404,
+        "Foreign upload admitted",
+    )
+    require(
+        client.post(path, headers=owner | headers, content=b"x" * 262145).status_code == 413,
+        "Size cap failed",
+    )
+    require(
+        client.post(path, headers=owner | headers, content=b"\xff").status_code == 422,
+        "Invalid UTF-8 admitted",
+    )
+    listing = client.get(path, headers=owner).json()["items"]
+    require(
+        listing == [uploaded.json()] and listing[0]["status"] == "uploaded",
+        "Incorrect source listing",
+    )
+    with target.connect() as connection:
+        stored = connection.scalar(
+            text("SELECT content FROM app.sources WHERE id=:id"), {"id": uploaded.json()["id"]}
+        )
+        require(stored == data, "Uploaded bytes changed")
+
+
 def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
     env = {
         **os.environ,
@@ -203,6 +251,9 @@ def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
             require(monotonic() - started < 7, "Readiness exceeded its bounded failure window.")
             transaction.rollback()
         check_readiness(client, "ok")
+
+        print("[database] Private text upload, retry, and listing", flush=True)
+        check_text_upload(client, target)
 
         if restart_service:
             print(

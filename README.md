@@ -2,7 +2,7 @@
 
 A private conversational knowledge workspace for investigating documents and web pages, comparing sources, and producing answers and reports with verifiable evidence.
 
-**Status:** Stage 2 implements local username/password sign-in and private collections for local review. Follow the [local setup](docs/development/local-development.md#sign-in-to-private-collections) to use `/collections`.
+**Status:** Accounts and private collections support text uploads in local development. Follow the [local setup](docs/development/local-development.md#sign-in-to-private-collections), then open a collection to upload a `.txt` file.
 
 ## Run locally
 

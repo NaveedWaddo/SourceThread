@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: Stage 2 accounts and private collections is in progress.
+Status: Stage 3 source ingestion is in progress.
 
 Related: [PRD](../product/prd.md) · [Journeys](../product/user-journeys.md) · [Architecture](../design/architecture.md) · [Task template](task-template.md) · [Stage 1 tasks](stages/01-foundation.md)
 
@@ -79,6 +79,6 @@ For routine tasks, a short stage entry with the outcome, check result, and any o
 
 Completed preparation: product brief, high-level PRD, user journeys, proposed architecture, initial ADRs, experiment backlog, and Git conventions. S1-01 completed the accepted foundation design and ADR-004 on 9 November 2026. S1-02 now supplies separately runnable web/API skeletons, dependency locks, configuration validation, request diagnostics, and local verification.
 
-The owner moved development to Stage 2 after foundation PR #7 merged. S1-06 fresh-checkout verification remains unrecorded in the [Stage 1 tracker](stages/01-foundation.md). CI/CD is deferred to Stage 7. Stages 3–7 remain planned.
+Accounts and private collections merged in PR #8. CI/CD is deferred to Stage 7. Stages 4–7 remain planned.
 
-**Next action:** Apply the local accounts migration, and review the private collections flow. See the [Stage 2 tracker](stages/02-accounts-and-collections.md).
+**Next action:** Review the first private text upload, then implement durable processing jobs. See the [Stage 3 tracker](stages/03-source-ingestion.md).

@@ -3,6 +3,8 @@ import { access, list, open, type Access, type Problem } from "@/lib/collections
 import { saveCollection } from "./actions";
 import { signOut } from "@/app/auth/actions";
 import { SubmitButton } from "./submit-button";
+import { SourceUpload } from "./source-upload";
+import { listSources } from "@/lib/sources";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Private collections | SourceThread" };
@@ -10,6 +12,9 @@ export const metadata = { title: "Private collections | SourceThread" };
 const link = "font-medium text-emerald-900 underline underline-offset-4";
 const panel = "mt-6 rounded-xl border border-stone-300 bg-white/60 p-5 sm:p-7";
 const messages = {
+  uploaded: "File saved to this collection.",
+  tooLarge: "Choose a file up to 256 KiB.",
+  invalidFile: "Choose a UTF-8 .txt file.",
   unavailable: "Collections are temporarily unavailable. Try again shortly.",
   missing: "Collection not found.",
   invalid: "Check the collection name or return to your collection list.",
@@ -72,13 +77,30 @@ async function Library({ session, before }: { session: Access; before?: string }
   </>;
 }
 
-async function Detail({ session, id }: { session: Access; id: string }) {
+async function Detail({ session, id, before }: { session: Access; id: string; before?: string }) {
   const result = await open(session, id);
   if (!result.ok) return <Failure problem={result.problem} />;
+  const sources = await listSources(session, id, before);
   return <>
     <Link className={link} href="/collections">Back to collections</Link>
     <h2 className="mt-6 break-words font-serif text-3xl">{result.data.name}</h2>
     <NameForm subject={session.subject} collection={result.data} />
+    <section className={panel} aria-labelledby="sources-heading">
+      <h2 id="sources-heading" className="mb-5 font-serif text-2xl">Sources</h2>
+      <SourceUpload subject={session.subject} collection={id} />
+      {!sources.ok ? <Failure problem={sources.problem} /> : <>
+        {sources.data.items.length ? <ul className="mt-5 divide-y divide-stone-200">
+          {sources.data.items.map(source => <li key={source.id} className="py-3">
+            <span className="break-all">{source.filename}</span>
+            <p className="text-sm text-stone-600">Uploaded · {source.byte_size} bytes</p>
+          </li>)}
+        </ul> : <p className="mt-5">{before ? "No older sources." : "No files uploaded yet."}</p>}
+        <nav className="mt-3 flex gap-4" aria-label="Source pages">
+          {before && <Link className={link} href={"/collections?open=" + id}>Newest sources</Link>}
+          {sources.data.next_before && <Link className={link} href={"/collections?open=" + id + "&before=" + sources.data.next_before}>Older sources</Link>}
+        </nav>
+      </>}
+    </section>
   </>;
 }
 
@@ -94,7 +116,7 @@ export default async function CollectionsPage({ searchParams }: {
   } else if (session.kind === "signin" || query.notice === "signin") {
     content = <SignIn />;
   } else if (typeof query.open === "string") {
-    content = <Detail session={session} id={query.open} />;
+    content = <Detail session={session} id={query.open} before={typeof query.before === "string" ? query.before : undefined} />;
   } else {
     content = <Library session={session} before={typeof query.before === "string" ? query.before : undefined} />;
   }
