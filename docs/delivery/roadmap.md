@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: Stage 1 is in progress. S1-01 through S1-03 are complete; S1-04 is implemented and script-verified, awaiting owner UI checks, review, and commit. Hosted CI remains pending S1-05.
+Status: Stage 1 is in progress. S1-04 is merged. S1-06 local setup verification is next.
 
 Related: [PRD](../product/prd.md) · [Journeys](../product/user-journeys.md) · [Architecture](../design/architecture.md) · [Task template](task-template.md) · [Stage 1 tasks](stages/01-foundation.md)
 
@@ -20,7 +20,7 @@ The full feature ambition remains. The first working conversation is an internal
 
 | Stage | Outcome | Main capabilities to break into tasks | Exit evidence |
 | --- | --- | --- | --- |
-| 1. Implementation foundation | A reproducible local development and verification path | Repository/toolchain choices, frontend/backend skeleton, configuration, local dependencies, migration setup, frontend/API connection, CI and developer instructions | Start from the documented setup, run the UI/API and dependency checks, exercise a migration, and run the checks configured for CI |
+| 1. Implementation foundation | A reproducible local development and verification path | Repository/toolchain choices, frontend/backend skeleton, configuration, local dependencies, migration setup, frontend/API connection, local checks and developer instructions | Start from the documented setup, run the UI/API and dependency checks, exercise a migration, and run the local verification commands |
 | 2. Accounts and private collections | Users can organize knowledge privately | Identity integration, internal user mapping, collection management, ownership enforcement, access/error states | Two test users manage their own collections; cross-user access is denied |
 | 3. Source ingestion | Supported sources become usable knowledge | Initial formats/limits, file and URL intake, durable processing, extraction/chunking, indexing, source versions, status, retry, refresh and deletion | A supported source becomes searchable; failed or interrupted processing has a defined outcome; unfinished versions and other users' sources are excluded |
 | 4. First complete conversation | One complete source-to-cited-answer path works | Run admission and daily allowance, LangGraph workflow, authorized retrieval, one provider/model, streaming, evidence references, saved history and follow-ups | Add sources, submit a question, verify its citations, reopen history and ask a follow-up; check access, allowance, duplicate requests and failure behavior |
@@ -79,6 +79,6 @@ For routine tasks, a short stage entry with the outcome, check result, and any o
 
 Completed preparation: product brief, high-level PRD, user journeys, proposed architecture, initial ADRs, experiment backlog, and Git conventions. S1-01 completed the accepted foundation design and ADR-004 on 9 November 2026. S1-02 now supplies separately runnable web/API skeletons, dependency locks, configuration validation, request diagnostics, and local verification.
 
-Stage 1 is In progress: S1-01 through S1-03 are Done; S1-04 is Awaiting review. Stages 2–7 remain Planned. [Stage 1](stages/01-foundation.md) is the only stage decomposed into initial tasks; later stages will be detailed before their work begins.
+Stage 1 is In progress. S1-01 through S1-04 are Done. S1-05 is deferred to first production release preparation in Stage 7, when we will plan CI and CD together. Stages 2–7 remain Planned. [Stage 1](stages/01-foundation.md) is the only stage decomposed into initial tasks; later stages will be detailed before their work begins.
 
-**Next action: owner UI checks, review, and commit S1-04**, covering the development connection view, same-origin API forwarding, and scripted success/failure/recovery verification. After its review/publication cycle, plan S1-05 automated checks and CI. Hosted CI is not implemented yet. Use the [local development guide](../development/local-development.md) to inspect and verify the current result.
+**Next action:** Verify the [local setup](../development/local-development.md) from a fresh checkout in S1-06, then move to Stage 2 accounts and private collections.

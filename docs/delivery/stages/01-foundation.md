@@ -1,6 +1,6 @@
 # Stage 1 — Implementation Foundation
 
-Stage status: In progress — S1-01 through S1-03 complete; S1-04 implemented and script-verified, awaiting owner UI checks, review, and commit.
+Stage status: In progress. S1-04 is merged through PRs #4 and #6. Owner UI checks remain unreported. S1-06 is next.
 
 Date: 8 November 2026
 
@@ -21,9 +21,9 @@ Proposed architecture choices remain proposals until the relevant task records a
 | S1-01 | Define foundation layout, toolchain, and development contracts | Current product and architecture documents | Done |
 | S1-02 | Scaffold frontend and backend with configuration and basic health | S1-01 | Done |
 | S1-03 | Establish required local dependencies and migration lifecycle | S1-02 | Done |
-| S1-04 | Demonstrate a frontend-to-API interaction and failure state | S1-03 | Awaiting review |
-| S1-05 | Configure relevant automated checks and CI | S1-04 | Planned |
-| S1-06 | Verify setup instructions and review the stage | S1-05 | Planned |
+| S1-04 | Demonstrate a frontend-to-API interaction and failure state | S1-03 | Done |
+| S1-05 | Configure hosted CI | First production release preparation (Stage 7) | Deferred |
+| S1-06 | Verify setup instructions and review the stage | S1-04 | Ready |
 
 The dependency order is intentionally sequential for learning. Refine task steps before execution; split a task if its actual scope becomes too large.
 
@@ -150,7 +150,7 @@ Integration records: [architecture PR #1](https://github.com/NaveedWaddo/SourceT
 
 ## 7. S1-05 — Automated checks and CI
 
-**Outcome:** Contributors have consistent commands to verify changes, and the repository has a CI workflow expressing those checks.
+**Deferred by owner on 12 November 2026.** Use existing local checks during solo development. Plan the full CI/CD pipeline during Stage 7, ahead of the first production release.
 
 **Plan:** Configure relevant formatting/lint/type/build checks and meaningful tests for behavior already implemented. Run them locally and add the corresponding CI configuration with dependency installation from lockfiles. Keep credentials and model APIs unnecessary for foundation checks.
 
@@ -166,7 +166,7 @@ Integration records: [architecture PR #1](https://github.com/NaveedWaddo/SourceT
 
 **Plan:** Verify startup from a clean, non-destructive setup or isolated checkout/environment; run the local checks; inspect configuration and migration instructions; record limitations; review the diff/history and update the README. Then prepare the Stage 2 task breakdown using what we learned.
 
-**Completion checks:** A documented start/verify/stop procedure works; the UI-to-API path and dependency failure behavior are demonstrated; completion evidence exists for preceding tasks. If remote publication has not happened, explicitly record hosted CI execution as pending rather than claiming it passed.
+**Completion checks:** A documented start/verify/stop procedure works; the UI-to-API path and dependency failure behavior are demonstrated; completed foundation tasks have local verification evidence.
 
 **Learning focus:** Developer experience, reproducibility, stage review, and adjusting the next plan using evidence.
 
