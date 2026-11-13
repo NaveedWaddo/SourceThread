@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse, Response
 from sourcethread.api.accounts import router as account_router
 from sourcethread.api.collections import router as collections_router
 from sourcethread.api.health import router as health_router
+from sourcethread.api.search import router as search_router
 from sourcethread.api.sources import router as sources_router
 from sourcethread.core.config import Settings, load_settings
 from sourcethread.core.request_logging import RequestLoggingMiddleware, create_request_logger
@@ -64,4 +65,5 @@ def create_app(
     application.include_router(account_router)
     application.include_router(collections_router)
     application.include_router(sources_router)
+    application.include_router(search_router)
     return application
