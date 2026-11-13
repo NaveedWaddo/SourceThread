@@ -1,14 +1,18 @@
 import "server-only";
 import { isId, request, type Access } from "./collections";
 
-type SourceItem = { id: string; filename: string; byte_size: number; status: "uploaded" };
+export const sourceStatus = {
+  queued: "Queued", processing: "Processing", ready: "Passages extracted", failed: "Processing failed",
+} as const;
+type SourceItem = { id: string; filename: string; byte_size: number; status: keyof typeof sourceStatus; passage_count: number };
 type Page = { items: SourceItem[]; next_before: string | null };
 
 function isSource(value: unknown): value is SourceItem {
   return typeof value === "object" && value !== null &&
     "id" in value && isId(value.id) && "filename" in value && typeof value.filename === "string" &&
     "byte_size" in value && typeof value.byte_size === "number" && Number.isSafeInteger(value.byte_size) &&
-    "status" in value && value.status === "uploaded";
+    "passage_count" in value && typeof value.passage_count === "number" && Number.isSafeInteger(value.passage_count) &&
+    "status" in value && typeof value.status === "string" && Object.hasOwn(sourceStatus, value.status);
 }
 
 function isPage(value: unknown): value is Page {

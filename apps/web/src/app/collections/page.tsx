@@ -4,7 +4,7 @@ import { saveCollection } from "./actions";
 import { signOut } from "@/app/auth/actions";
 import { SubmitButton } from "./submit-button";
 import { SourceUpload } from "./source-upload";
-import { listSources } from "@/lib/sources";
+import { listSources, sourceStatus } from "@/lib/sources";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Private collections | SourceThread" };
@@ -92,7 +92,11 @@ async function Detail({ session, id, before }: { session: Access; id: string; be
         {sources.data.items.length ? <ul className="mt-5 divide-y divide-stone-200">
           {sources.data.items.map(source => <li key={source.id} className="py-3">
             <span className="break-all">{source.filename}</span>
-            <p className="text-sm text-stone-600">Uploaded · {source.byte_size} bytes</p>
+            <p className="text-sm text-stone-600">
+              {source.status === "ready"
+                ? `${source.passage_count} ${source.passage_count === 1 ? "passage" : "passages"} extracted`
+                : sourceStatus[source.status]} · {source.byte_size} bytes
+            </p>
           </li>)}
         </ul> : <p className="mt-5">{before ? "No older sources." : "No files uploaded yet."}</p>}
         <nav className="mt-3 flex gap-4" aria-label="Source pages">

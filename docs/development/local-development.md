@@ -88,7 +88,7 @@ uv run --project apps/backend alembic -c apps/backend/alembic.ini upgrade head
 uv run --project apps/backend alembic -c apps/backend/alembic.ini current
 ```
 
-Expected revision: `0004_text_sources (head)`. Repeating `upgrade head` is safe. PostgreSQL 18 stores accounts, collections and their uploaded text files in `app`. Open a collection to upload a UTF-8 `.txt` file of up to 256 KiB.
+Expected revision: `0006_source_passages (head)`. Stop existing workers before upgrading, then restart them with the updated code. Previously verified or in-flight sources are queued for passage extraction. Open a collection to upload a UTF-8 `.txt` file of up to 256 KiB.
 
 The project is `sourcethread`, the service is `db`, and the named volume is `sourcethread_postgres_data`. The database binds only to `127.0.0.1:5433`. PostgreSQL 18 stores major-specific data beneath the mounted `/var/lib/postgresql` directory. The image is pinned by tag and verified digest. The official image's bootstrap role is a superuser inside this isolated development container; production migration/runtime privilege separation remains deployment work.
 
@@ -125,6 +125,14 @@ uv run --project apps/backend uvicorn sourcethread.main:app --reload --reload-di
 ```
 
 Open [the local frontend](http://localhost:3000). Select **Open my collections** to sign in or create a local account.
+
+In a third terminal, start the ingestion worker after applying migrations:
+
+```powershell
+uv run --project apps/backend --locked python -m sourcethread.worker
+```
+
+With the worker stopped, uploads stay **Queued**. Run with `--once` to handle one available job. Refresh the collection to see the extracted passage count. If a worker stops mid-job, another worker can reclaim it after 30 seconds. Three abandoned attempts or an integrity failure mark the job **Processing failed**.
 
 Follow its development-only connection-check link, or open [the connection page](http://localhost:3000/dev/connection). Click **Check connection** to request real API/database readiness. The page makes no automatic requests. It distinguishes ready, database/schema not ready, unreachable API, timeout, and unexpected response; failures offer **Retry**. The view returns 404 in production, while the health forwarding route remains available.
 

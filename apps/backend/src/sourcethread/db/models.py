@@ -8,6 +8,7 @@ from sqlalchemy import (
     Index,
     MetaData,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -69,7 +70,21 @@ class Collection(Base):
 class Source(Base):
     __tablename__ = "sources"
     __table_args__ = (
+        CheckConstraint(
+            "(status='ready' AND passage_count>0) OR (status<>'ready' AND passage_count=0)",
+            name="ck_sources_passage_count",
+        ),
         Index("ix_sources_collection_id_id", "collection_id", "id"),
+        Index(
+            "ix_sources_pending", "id", postgresql_where=text("status IN ('queued','processing')")
+        ),
+        CheckConstraint(
+            "attempts >= 0 AND ((status = 'processing' "
+            "AND lease_id IS NOT NULL AND lease_until IS NOT NULL) "
+            "OR (status IN ('queued','ready','failed') "
+            "AND lease_id IS NULL AND lease_until IS NULL))",
+            name="ck_sources_job_state",
+        ),
         UniqueConstraint("collection_id", "filename", "sha256", name="uq_sources_upload"),
         CheckConstraint(
             "byte_size BETWEEN 1 AND 262144 AND octet_length(content) = byte_size",
@@ -83,4 +98,31 @@ class Source(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     byte_size: Mapped[int]
     content: Mapped[bytes] = mapped_column(deferred=True)
-    status: Mapped[str] = mapped_column(String(24), server_default="uploaded")
+    status: Mapped[str] = mapped_column(String(24), server_default="queued")
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    lease_id: Mapped[UUID | None]
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    passage_count: Mapped[int] = mapped_column(server_default=text("0"))
+
+
+class SourcePassage(Base):
+    __tablename__ = "passages"
+    __table_args__ = (
+        UniqueConstraint("source_id", "ordinal", name="uq_passages_source_ordinal"),
+        CheckConstraint(
+            "ordinal >= 1 AND start_byte >= 0 AND end_byte > start_byte "
+            "AND start_line >= 1 AND end_line >= start_line",
+            name="ck_passages_location",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    source_id: Mapped[UUID] = mapped_column(ForeignKey("app.sources.id", ondelete="CASCADE"))
+    source_sha256: Mapped[str] = mapped_column(String(64))
+    extractor: Mapped[str] = mapped_column(String(32))
+    ordinal: Mapped[int]
+    body: Mapped[str] = mapped_column(Text)
+    start_byte: Mapped[int]
+    end_byte: Mapped[int]
+    start_line: Mapped[int]
+    end_line: Mapped[int]

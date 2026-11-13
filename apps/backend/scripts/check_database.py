@@ -26,6 +26,7 @@ from sourcethread.core.config import Settings
 from sourcethread.core.request_logging import RequestFormatter
 from sourcethread.db.runtime import CONNECT_ARGS
 from sourcethread.db.schema import expected_revision
+from sourcethread.worker import Claim, claim_next, finish, process_one
 
 BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parents[1]
@@ -189,7 +190,7 @@ def check_text_upload(client: TestClient, target: Engine) -> None:
     )
     listing = client.get(path, headers=owner).json()["items"]
     require(
-        listing == [uploaded.json()] and listing[0]["status"] == "uploaded",
+        listing == [uploaded.json()] and listing[0]["status"] == "queued",
         "Incorrect source listing",
     )
     with target.connect() as connection:
@@ -197,6 +198,59 @@ def check_text_upload(client: TestClient, target: Engine) -> None:
             text("SELECT content FROM app.sources WHERE id=:id"), {"id": uploaded.json()["id"]}
         )
         require(stored == data, "Uploaded bytes changed")
+
+    # Simulate a worker stopping after its claim commits. No real timeout or process kill.
+    abandoned = claim_next(target)
+    assert isinstance(abandoned, Claim)
+    require(claim_next(target) is None, "Active lease was claimed twice")
+    require(
+        client.get(path, headers=owner).json()["items"][0]["status"] == "processing",
+        "Claim not visible to owner",
+    )
+    with target.begin() as connection:
+        connection.execute(
+            text("UPDATE app.sources SET lease_until=now() WHERE id=:id"),
+            {"id": abandoned.source_id},
+        )
+    require(process_one(target), "Expired lease was not recovered")
+    require(not finish(target, abandoned, []), "Stale worker overwrote completed work")
+    with target.connect() as connection:
+        passage = connection.execute(
+            text(
+                "SELECT body,start_byte,end_byte,start_line,end_line "
+                "FROM app.passages WHERE source_id=:id"
+            ),
+            {"id": abandoned.source_id},
+        ).one()
+        require(
+            passage.body == data[passage.start_byte : passage.end_byte].decode()
+            and (passage.start_line, passage.end_line) == (1, 2),
+            "Passage citation mismatch",
+        )
+    replay = client.post(path, headers=owner | headers, content=data)
+    require(
+        replay.status_code == 200
+        and replay.json()["status"] == "ready"
+        and replay.json()["passage_count"] == 1,
+        "Duplicate upload reset completed work",
+    )
+    require(not process_one(target), "Finished work was claimed again")
+
+    failed = client.post(
+        path, headers=owner | {**headers, "X-Filename": "invalid.txt"}, content=data
+    )
+    require(failed.status_code == 201, "Failure fixture setup failed")
+    with target.begin() as connection:
+        connection.execute(
+            text("UPDATE app.sources SET sha256=repeat('0',64) WHERE id=:id"),
+            {"id": failed.json()["id"]},
+        )
+    require(process_one(target), "Invalid source was not processed")
+    rows = client.get(path, headers=owner).json()["items"]
+    require(
+        any(row["id"] == failed.json()["id"] and row["status"] == "failed" for row in rows),
+        "Integrity failure was not visible",
+    )
 
 
 def verify(target: Engine, url: URL, *, restart_service: bool) -> None:

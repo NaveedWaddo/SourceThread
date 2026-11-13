@@ -81,4 +81,4 @@ Completed preparation: product brief, high-level PRD, user journeys, proposed ar
 
 Accounts and private collections merged in PR #8. CI/CD is deferred to Stage 7. Stages 4–7 remain planned.
 
-**Next action:** Review the first private text upload, then implement durable processing jobs. See the [Stage 3 tracker](stages/03-source-ingestion.md).
+**Next action:** Review worker processing and passage extraction, then implement search within an authorized collection. See the [Stage 3 tracker](stages/03-source-ingestion.md).
