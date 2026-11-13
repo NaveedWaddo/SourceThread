@@ -6,6 +6,26 @@ import { requireSameOrigin } from "@/lib/auth";
 import { access, save } from "@/lib/collections";
 import { uploadSource } from "@/lib/sources";
 import { MAX_TEXT_BYTES } from "@/lib/upload-limit";
+import { searchPassages, type SearchState } from "@/lib/passage-search";
+
+export async function findPassages(
+  expectedSubject: string, id: string, _previous: SearchState, form: FormData,
+): Promise<SearchState> {
+  await requireSameOrigin();
+  const session = await access();
+  if (session.kind !== "authenticated") redirect("/collections?notice=" + session.kind);
+  if (session.subject !== expectedSubject) redirect("/collections?notice=changed");
+  const input = form.get("query");
+  const query = typeof input === "string" ? input.trim() : "";
+  const invalid = "Enter up to 200 characters, including a letter or number.";
+  if (!query || query.length > 200) return { kind: "error", message: invalid };
+  const result = await searchPassages(session, id, query);
+  if (!result.ok) {
+    if (result.problem === "missing" || result.problem === "signin") redirect("/collections?notice=" + result.problem);
+    return { kind: "error", message: result.problem === "invalid" ? invalid : "Search is unavailable. Try again." };
+  }
+  return { kind: "results", query, items: result.data.items };
+}
 
 export async function addSource(expectedSubject: string, id: string, _previous: string, form: FormData) {
   await requireSameOrigin();

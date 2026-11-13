@@ -3,9 +3,9 @@
 | Task | Outcome | Status |
 | --- | --- | --- |
 | S3-01 | Upload and list private UTF-8 text files | Done (PR #9) |
-| S3-02 | Durable processing jobs and status | Awaiting review |
-| S3-03 | Extract passages with source locations | Awaiting review |
-| S3-04 | Index and search within authorized collections | Planned |
+| S3-02 | Durable processing jobs and status | Awaiting review (PR #10) |
+| S3-03 | Extract passages with source locations | Awaiting review (PR #10) |
+| S3-04 | Index and search within authorized collections | Awaiting review |
 | S3-05 | Import text-based PDFs with page references | Planned |
 | S3-06 | Import public web pages | Planned |
 | S3-07 | Retry, refresh and delete sources | Planned |
@@ -21,3 +21,7 @@ Ruff, mypy, TypeScript and changed-file ESLint passed. A disposable PostgreSQL c
 S3-03 stores passages atomically with worker completion. Each records the immutable upload ID and SHA-256, extractor version, ordinal, stable ID, exact original UTF-8 byte range (zero-based, end exclusive), and inclusive one-based line numbers. The initial splitter prefers paragraph, line and word boundaries within a 1,200-character cap. This deterministic baseline can be evaluated against token-based or overlapping passages during retrieval evaluation.
 
 Ruff, mypy, TypeScript, changed-file ESLint, two extractor tests and the focused PostgreSQL worker check passed. Earlier completed uploads were requeued in the migration check. Local migration and owner UI check remain pending: restart the worker after migrating, process an upload and refresh its collection to see the passage count.
+
+S3-04 returns up to ten ranked keyword matches from ready sources in the selected private collection. A generated PostgreSQL text-search vector and GIN index cover existing and future passages. Each hit carries the original text, filename, line and byte ranges, passage ID and source version. This baseline uses the existing database. Compare semantic and hybrid retrieval when evaluating paraphrased queries in Stage 6.
+
+Ruff, mypy, TypeScript and changed-file ESLint passed. A disposable PostgreSQL check verified migration in both directions, indexing existing passages, source locations, all-term matching, empty results and account/collection isolation. The development database is still on `0005_ingestion_jobs`. Owner UI check pending: stop the old worker, upgrade to head, restart with current code, and search for a word from a processed file. Compare the displayed lines with the original.

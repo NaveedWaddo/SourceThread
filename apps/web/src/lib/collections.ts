@@ -38,7 +38,8 @@ function isPage(value: unknown): value is CollectionPage {
 
 export async function request<T>(
   auth: Access, suffix: string, validate: (value: unknown) => value is T,
-  mutation?: { method: "POST" | "PATCH"; name: string } | { method: "POST"; file: File },
+  mutation?: { method: "POST" | "PATCH"; name: string } | { method: "POST"; file: File }
+    | { method: "POST"; query: string },
 ): Promise<Result<T>> {
   try {
     const url = new URL("/api/v1/collections" + suffix, validateApiOrigin(process.env.API_ORIGIN));
@@ -50,7 +51,7 @@ export async function request<T>(
       body = mutation.file;
     } else if (mutation) {
       headers.set("Content-Type", "application/json");
-      body = JSON.stringify({ name: mutation.name });
+      body = JSON.stringify("query" in mutation ? { query: mutation.query } : { name: mutation.name });
     }
     const response = await fetch(url, {
       method: mutation?.method ?? "GET",

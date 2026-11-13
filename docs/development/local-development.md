@@ -88,7 +88,7 @@ uv run --project apps/backend alembic -c apps/backend/alembic.ini upgrade head
 uv run --project apps/backend alembic -c apps/backend/alembic.ini current
 ```
 
-Expected revision: `0006_source_passages (head)`. Stop existing workers before upgrading, then restart them with the updated code. Previously verified or in-flight sources are queued for passage extraction. Open a collection to upload a UTF-8 `.txt` file of up to 256 KiB.
+Expected revision: `0007_passage_search (head)`. Stop existing workers before upgrading, then restart them with the updated code. Open a collection to upload a UTF-8 `.txt` file of up to 256 KiB. Once the worker extracts its passages, search the collection by keyword to see matching text, filenames and line numbers. Existing extracted passages become searchable when the migration completes.
 
 The project is `sourcethread`, the service is `db`, and the named volume is `sourcethread_postgres_data`. The database binds only to `127.0.0.1:5433`. PostgreSQL 18 stores major-specific data beneath the mounted `/var/lib/postgresql` directory. The image is pinned by tag and verified digest. The official image's bootstrap role is a superuser inside this isolated development container; production migration/runtime privilege separation remains deployment work.
 
