@@ -14,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 from time import monotonic
+from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -26,6 +27,7 @@ from sourcethread.core.config import Settings
 from sourcethread.core.request_logging import RequestFormatter
 from sourcethread.db.runtime import CONNECT_ARGS
 from sourcethread.db.schema import expected_revision
+from sourcethread.web_import import ImportProblem
 from sourcethread.worker import Claim, claim_next, finish, process_one
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -282,6 +284,56 @@ def check_text_upload(client: TestClient, target: Engine) -> None:
         any(row["id"] == failed.json()["id"] and row["status"] == "failed" for row in rows),
         "Integrity failure was not visible",
     )
+    check_imports(client, target, path, owner, other)
+
+
+def check_imports(
+    client: TestClient, target: Engine, path: str, owner: dict[str, str], other: dict[str, str]
+) -> None:
+    def matches(term: str) -> list[dict[str, object]]:
+        result: list[dict[str, object]] = client.post(
+            path.removesuffix("/sources") + "/search", headers=owner, json={"query": term}
+        ).json()["items"]
+        return result
+
+    pdf = client.post(
+        path,
+        headers=owner | {"X-Filename": "guide.pdf", "Content-Type": "application/pdf"},
+        content=(BACKEND / "tests/fixtures/two-pages.pdf").read_bytes(),
+    )
+    require(pdf.status_code == 201 and process_one(target), "PDF ingestion failed")
+    require([hit["page_number"] for hit in matches("kestrel")] == [2], "Incorrect PDF citation")
+    url = "https://example.org/article"
+    created = client.post(path + "/web", headers=owner, json={"url": url})
+    require(created.status_code == 201, "URL import failed")
+    item = path + "/" + created.json()["id"]
+    require(
+        client.post(path + "/web", headers=owner, json={"url": url}).status_code == 200,
+        "Duplicate URL queued twice",
+    )
+    for action in ("retry", "refresh"):
+        require(
+            client.post(item + "/" + action, headers=other).status_code == 404, "Foreign update"
+        )
+    require(client.delete(item, headers=other).status_code == 404, "Foreign delete")
+    with patch("sourcethread.worker.read_document", return_value=(["albatross"], url)):
+        require(process_one(target), "Web worker did not claim source")
+    require(matches("albatross")[0]["citation_url"] == url, "Web citation mismatch")
+    require(client.post(item + "/refresh", headers=owner).status_code == 200, "Refresh failed")
+    with patch("sourcethread.worker.read_document", side_effect=ImportProblem("Page unavailable.")):
+        process_one(target)
+    require(len(matches("albatross")) == 1, "Failed refresh lost active snapshot")
+    require(client.post(item + "/retry", headers=owner).status_code == 200, "Retry failed")
+    with patch("sourcethread.worker.read_document", return_value=(["starling"], url)):
+        process_one(target)
+    require(
+        not matches("albatross") and len(matches("starling")) == 1, "Snapshot replacement failed"
+    )
+    client.post(item + "/refresh", headers=owner)
+    stale = claim_next(target)
+    assert isinstance(stale, Claim)
+    require(client.delete(item, headers=owner).status_code == 204, "Delete failed")
+    require(not finish(target, stale, []) and not matches("starling"), "Deleted source resurfaced")
 
 
 def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
@@ -337,7 +389,10 @@ def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
             transaction.rollback()
         check_readiness(client, "ok")
 
-        print("[database] Private text upload, retry, and listing", flush=True)
+        print(
+            "[database] Private uploads, PDF citations, web snapshots, retry, refresh and delete",
+            flush=True,
+        )
         check_text_upload(client, target)
 
         if restart_service:
