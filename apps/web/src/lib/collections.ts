@@ -39,19 +39,19 @@ function isPage(value: unknown): value is CollectionPage {
 export async function request<T>(
   auth: Access, suffix: string, validate: (value: unknown) => value is T,
   mutation?: { method: "POST" | "PATCH"; name: string } | { method: "POST"; file: File }
-    | { method: "POST"; query: string },
+    | { method: "POST"; query: string } | { method: "POST"; url: string } | { method: "DELETE" | "POST" },
 ): Promise<Result<T>> {
   try {
     const url = new URL("/api/v1/collections" + suffix, validateApiOrigin(process.env.API_ORIGIN));
     const headers = new Headers({ Authorization: "Bearer " + auth.token, Accept: "application/json" });
     let body: BodyInit | undefined;
     if (mutation && "file" in mutation) {
-      headers.set("Content-Type", "text/plain; charset=utf-8");
+      headers.set("Content-Type", mutation.file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "text/plain; charset=utf-8");
       headers.set("X-Filename", encodeURIComponent(mutation.file.name));
       body = mutation.file;
-    } else if (mutation) {
+    } else if (mutation && ("name" in mutation || "query" in mutation || "url" in mutation)) {
       headers.set("Content-Type", "application/json");
-      body = JSON.stringify("query" in mutation ? { query: mutation.query } : { name: mutation.name });
+      body = JSON.stringify("query" in mutation ? { query: mutation.query } : "url" in mutation ? { url: mutation.url } : { name: mutation.name });
     }
     const response = await fetch(url, {
       method: mutation?.method ?? "GET",
@@ -60,12 +60,12 @@ export async function request<T>(
     });
     if (!response.ok) {
       const errors: Partial<Record<number, Problem>> = {
-        401: "signin", 404: "missing", 413: "tooLarge", 415: "invalidFile",
+        401: "signin", 404: "missing", 409: "invalid", 413: "tooLarge", 415: "invalidFile",
         422: mutation && "file" in mutation ? "invalidFile" : "invalid",
       };
       return { ok: false, problem: errors[response.status] ?? "unavailable" };
     }
-    const data: unknown = await response.json();
+    const data: unknown = response.status === 204 ? null : await response.json();
     return validate(data) ? { ok: true, data } : { ok: false, problem: "unavailable" };
   } catch {
     return { ok: false, problem: "unavailable" };
