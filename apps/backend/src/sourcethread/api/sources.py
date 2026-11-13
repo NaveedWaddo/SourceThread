@@ -24,7 +24,8 @@ class SourceView(BaseModel):
     id: UUID
     filename: str
     byte_size: int
-    status: Literal["uploaded"]
+    status: Literal["queued", "processing", "ready", "failed"]
+    passage_count: int
 
 
 class SourcePage(BaseModel):
@@ -115,7 +116,7 @@ async def upload_source(
         byte_size=len(data),
         content=data,
     )
-    columns = (Source.id, Source.filename, Source.byte_size, Source.status)
+    columns = (Source.id, Source.filename, Source.byte_size, Source.status, Source.passage_count)
     row = (
         await session.execute(
             stmt.on_conflict_do_nothing(constraint="uq_sources_upload").returning(*columns)
@@ -145,9 +146,9 @@ async def list_sources(
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> SourcePage:
     await require_collection(collection_id, owner, session)
-    stmt = select(Source.id, Source.filename, Source.byte_size, Source.status).where(
-        Source.collection_id == collection_id
-    )
+    stmt = select(
+        Source.id, Source.filename, Source.byte_size, Source.status, Source.passage_count
+    ).where(Source.collection_id == collection_id)
     if before:
         stmt = stmt.where(Source.id < before)
     rows = (await session.execute(stmt.order_by(Source.id.desc()).limit(limit + 1))).all()

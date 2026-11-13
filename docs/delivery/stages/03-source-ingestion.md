@@ -2,14 +2,22 @@
 
 | Task | Outcome | Status |
 | --- | --- | --- |
-| S3-01 | Upload and list private UTF-8 text files | Awaiting review |
-| S3-02 | Durable processing jobs and status | Planned |
-| S3-03 | Extract passages with source locations | Planned |
+| S3-01 | Upload and list private UTF-8 text files | Done (PR #9) |
+| S3-02 | Durable processing jobs and status | Awaiting review |
+| S3-03 | Extract passages with source locations | Awaiting review |
 | S3-04 | Index and search within authorized collections | Planned |
 | S3-05 | Import text-based PDFs with page references | Planned |
 | S3-06 | Import public web pages | Planned |
 | S3-07 | Retry, refresh and delete sources | Planned |
 
-S3-01 accepts nonempty `.txt` files up to 256 KiB. The original bytes and metadata commit together in PostgreSQL. Identical retries in the same collection reuse the source. The status is **Uploaded**. Revisit private object storage for larger files or independent worker storage.
+S3-01 accepts nonempty `.txt` files up to 256 KiB. The original bytes and metadata commit together in PostgreSQL. Identical retries in the same collection reuse the source. Revisit private object storage for larger files or independent worker storage.
 
-Frontend TypeScript and changed-file ESLint passed, as did backend Ruff and mypy. The focused PostgreSQL check covered migration, original bytes, listing, retry, invalid input, and denied cross-account uploads and reads. Owner check pending: upload `notes.txt` from an open collection, refresh and confirm one entry marked **Uploaded**.
+The S3-01 PostgreSQL check covered migration, original bytes, listing, retry, invalid input, and denied cross-account uploads and reads.
+
+S3-02 uses each source row as its durable job. A standalone worker claims rows with a 30-second lease and verifies their stored length and SHA-256 digest. A row-backed queue keeps upload and scheduling atomic. Revisit a separate jobs table when a source needs multiple independently scheduled steps or versions.
+
+Ruff, mypy, TypeScript and changed-file ESLint passed. A disposable PostgreSQL check covered backfilling earlier uploads, exclusive claims, expired-lease recovery, stale completion, duplicate uploads after completion, and integrity failures. The local development database reached `0005_ingestion_jobs`. Owner UI check pending: upload with the worker stopped, start it, then refresh and confirm **Queued** becomes **Ready for extraction**.
+
+S3-03 stores passages atomically with worker completion. Each records the immutable upload ID and SHA-256, extractor version, ordinal, stable ID, exact original UTF-8 byte range (zero-based, end exclusive), and inclusive one-based line numbers. The initial splitter prefers paragraph, line and word boundaries within a 1,200-character cap. This deterministic baseline can be evaluated against token-based or overlapping passages during retrieval evaluation.
+
+Ruff, mypy, TypeScript, changed-file ESLint, two extractor tests and the focused PostgreSQL worker check passed. Earlier completed uploads were requeued in the migration check. Local migration and owner UI check remain pending: restart the worker after migrating, process an upload and refresh its collection to see the passage count.
