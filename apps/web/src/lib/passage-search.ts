@@ -2,6 +2,7 @@ import "server-only";
 import { isId, request, type Access } from "@/lib/collections";
 
 type Passage = {
+  page_number: number | null; citation_url: string | null;
   passage_id: string; filename: string; body: string; start_line: number; end_line: number;
 };
 type SearchResults = { items: Passage[] };
@@ -14,6 +15,8 @@ export type SearchState =
 function isPassage(value: unknown): value is Passage {
   if (typeof value !== "object" || value === null) return false;
   return "passage_id" in value && isId(value.passage_id)
+    && "page_number" in value && (value.page_number === null || (typeof value.page_number === "number" && value.page_number >= 1))
+    && "citation_url" in value && (value.citation_url === null || typeof value.citation_url === "string")
     && "filename" in value && typeof value.filename === "string"
     && "body" in value && typeof value.body === "string"
     && "start_line" in value && typeof value.start_line === "number" && Number.isSafeInteger(value.start_line)

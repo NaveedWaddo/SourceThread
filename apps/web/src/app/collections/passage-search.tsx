@@ -28,7 +28,7 @@ export function PassageSearch({ subject, collection }: { subject: string; collec
         : `No matching passages for “${state.query}”. Try fewer keywords or check that your upload has finished processing.`}</p>
       <ol className="divide-y divide-stone-200">
         {state.items.map(hit => <li key={hit.passage_id} className="py-3">
-          <p className="break-words font-medium">{hit.filename} · {hit.start_line === hit.end_line
+          <p className="break-words font-medium">{hit.citation_url ?? hit.filename} · {hit.page_number !== null ? `Page ${hit.page_number}` : hit.start_line === hit.end_line
             ? `Line ${hit.start_line}` : `Lines ${hit.start_line}–${hit.end_line}`}</p>
           <blockquote className="mt-2 whitespace-pre-wrap break-words">{hit.body}</blockquote>
         </li>)}

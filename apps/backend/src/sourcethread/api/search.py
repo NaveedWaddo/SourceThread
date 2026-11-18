@@ -29,6 +29,8 @@ class PassageHit(BaseModel):
     source_id: UUID
     source_sha256: str
     filename: str
+    page_number: int | None
+    citation_url: str | None
     body: str
     start_line: int
     end_line: int
@@ -49,12 +51,13 @@ async def search_passages(
     rows = await session.execute(
         text("""
             SELECT p.id AS passage_id, s.id AS source_id, p.source_sha256, s.filename,
+                   p.page_number, s.citation_url,
                    p.body, p.start_line, p.end_line, p.start_byte, p.end_byte, p.ordinal
             FROM app.collections c
             JOIN app.sources s ON s.collection_id = c.id
             JOIN app.passages p ON p.source_id = s.id AND p.source_sha256 = s.sha256
             CROSS JOIN plainto_tsquery('simple', :terms) AS q(terms)
-            WHERE c.id = :collection AND c.owner_id = :owner AND s.status = 'ready'
+            WHERE c.id = :collection AND c.owner_id = :owner AND s.passage_count > 0
               AND p.search_vector @@ q.terms
             ORDER BY ts_rank_cd(p.search_vector, q.terms) DESC, s.id, p.ordinal
             LIMIT 10

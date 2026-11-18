@@ -73,7 +73,8 @@ class Source(Base):
     __tablename__ = "sources"
     __table_args__ = (
         CheckConstraint(
-            "(status='ready' AND passage_count>0) OR (status<>'ready' AND passage_count=0)",
+            "passage_count >= 0 AND (status <> 'ready' OR passage_count > 0) AND "
+            "(kind='web' OR status='ready' OR passage_count=0)",
             name="ck_sources_passage_count",
         ),
         Index("ix_sources_collection_id_id", "collection_id", "id"),
@@ -87,9 +88,19 @@ class Source(Base):
             "AND lease_id IS NULL AND lease_until IS NULL))",
             name="ck_sources_job_state",
         ),
-        UniqueConstraint("collection_id", "filename", "sha256", name="uq_sources_upload"),
+        Index(
+            "uq_sources_upload",
+            "collection_id",
+            "filename",
+            "sha256",
+            unique=True,
+            postgresql_where=text("url IS NULL"),
+        ),
+        UniqueConstraint("collection_id", "url", name="uq_sources_url"),
         CheckConstraint(
-            "byte_size BETWEEN 1 AND 262144 AND octet_length(content) = byte_size",
+            "octet_length(content)=byte_size AND ((kind='text' AND url IS NULL AND byte_size "
+            "BETWEEN 1 AND 262144) OR (kind='pdf' AND url IS NULL AND byte_size BETWEEN 1 AND "
+            "4194304) OR (kind='web' AND url IS NOT NULL AND byte_size BETWEEN 0 AND 1048576))",
             name="ck_sources_size",
         ),
     )
@@ -97,6 +108,11 @@ class Source(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
     collection_id: Mapped[UUID] = mapped_column(ForeignKey("app.collections.id"))
     filename: Mapped[str] = mapped_column(String(240))
+    kind: Mapped[str] = mapped_column(String(8), server_default="text")
+    url: Mapped[str | None] = mapped_column(String(2048))
+    citation_url: Mapped[str | None] = mapped_column(String(2048))
+    indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure: Mapped[str | None] = mapped_column(String(200))
     sha256: Mapped[str] = mapped_column(String(64))
     byte_size: Mapped[int]
     content: Mapped[bytes] = mapped_column(deferred=True)
@@ -132,3 +148,4 @@ class SourcePassage(Base):
     end_byte: Mapped[int]
     start_line: Mapped[int]
     end_line: Mapped[int]
+    page_number: Mapped[int | None]
