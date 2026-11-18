@@ -20,6 +20,7 @@ class Passage:
     end_byte: int
     start_line: int
     end_line: int
+    page_number: int | None = None
 
 
 def cut_at(text: str, start: int) -> int:
@@ -35,7 +36,15 @@ def cut_at(text: str, start: int) -> int:
     return end
 
 
-def extract(content: bytes, source_id: UUID, checksum: str) -> list[Passage]:
+def extract(
+    content: bytes,
+    source_id: UUID,
+    checksum: str,
+    *,
+    extractor: str = EXTRACTOR,
+    page_number: int | None = None,
+    ordinal_offset: int = 0,
+) -> list[Passage]:
     text = content.decode("utf-8-sig")
     line_starts = [0, *(match.end() for match in NEWLINE.finditer(text))]
     byte = len(codecs.BOM_UTF8) if content.startswith(codecs.BOM_UTF8) else 0
@@ -52,8 +61,9 @@ def extract(content: bytes, source_id: UUID, checksum: str) -> list[Passage]:
             end_byte = start_byte + len(body.encode("utf-8"))
             passages.append(
                 Passage(
-                    id=uuid5(source_id, f"{checksum}/{EXTRACTOR}/{start_byte}:{end_byte}"),
-                    ordinal=len(passages) + 1,
+                    id=uuid5(source_id, f"{checksum}/{extractor}/{start_byte}:{end_byte}"),
+                    ordinal=ordinal_offset + len(passages) + 1,
+                    page_number=page_number,
                     body=body,
                     start_byte=start_byte,
                     end_byte=end_byte,

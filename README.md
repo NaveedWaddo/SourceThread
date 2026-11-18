@@ -2,7 +2,7 @@
 
 A private conversational knowledge workspace for investigating documents and web pages, comparing sources, and producing answers and reports with verifiable evidence.
 
-**Status:** Accounts and private collections support text uploads in local development. Follow the [local setup](docs/development/local-development.md#sign-in-to-private-collections), then open a collection to upload a `.txt` file.
+Private collections support text files, text-based PDFs, and public web pages. Follow the [local setup](docs/development/local-development.md#sign-in-to-private-collections), start the ingestion worker, then add a source and search its passages.
 
 ## Run locally
 

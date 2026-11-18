@@ -1,8 +1,9 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -67,11 +69,31 @@ class Collection(Base):
     name: Mapped[str] = mapped_column(String(120))
 
 
+class QuestionRun(Base):
+    __tablename__ = "question_runs"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "idempotency_key", name="uq_question_runs_request"),
+        Index("ix_question_runs_owner_day", "owner_id", "quota_day"),
+        CheckConstraint("length(btrim(question)) BETWEEN 1 AND 4000", name="ck_question_runs_text"),
+        CheckConstraint("status = 'accepted'", name="ck_question_runs_status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("app.accounts.id"))
+    collection_id: Mapped[UUID] = mapped_column(ForeignKey("app.collections.id"))
+    idempotency_key: Mapped[UUID]
+    question: Mapped[str] = mapped_column(Text)
+    quota_day: Mapped[date]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(24), server_default="accepted")
+
+
 class Source(Base):
     __tablename__ = "sources"
     __table_args__ = (
         CheckConstraint(
-            "(status='ready' AND passage_count>0) OR (status<>'ready' AND passage_count=0)",
+            "passage_count >= 0 AND (status <> 'ready' OR passage_count > 0) AND "
+            "(kind='web' OR status='ready' OR passage_count=0)",
             name="ck_sources_passage_count",
         ),
         Index("ix_sources_collection_id_id", "collection_id", "id"),
@@ -85,9 +107,19 @@ class Source(Base):
             "AND lease_id IS NULL AND lease_until IS NULL))",
             name="ck_sources_job_state",
         ),
-        UniqueConstraint("collection_id", "filename", "sha256", name="uq_sources_upload"),
+        Index(
+            "uq_sources_upload",
+            "collection_id",
+            "filename",
+            "sha256",
+            unique=True,
+            postgresql_where=text("url IS NULL"),
+        ),
+        UniqueConstraint("collection_id", "url", name="uq_sources_url"),
         CheckConstraint(
-            "byte_size BETWEEN 1 AND 262144 AND octet_length(content) = byte_size",
+            "octet_length(content)=byte_size AND ((kind='text' AND url IS NULL AND byte_size "
+            "BETWEEN 1 AND 262144) OR (kind='pdf' AND url IS NULL AND byte_size BETWEEN 1 AND "
+            "4194304) OR (kind='web' AND url IS NOT NULL AND byte_size BETWEEN 0 AND 1048576))",
             name="ck_sources_size",
         ),
     )
@@ -95,6 +127,11 @@ class Source(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
     collection_id: Mapped[UUID] = mapped_column(ForeignKey("app.collections.id"))
     filename: Mapped[str] = mapped_column(String(240))
+    kind: Mapped[str] = mapped_column(String(8), server_default="text")
+    url: Mapped[str | None] = mapped_column(String(2048))
+    citation_url: Mapped[str | None] = mapped_column(String(2048))
+    indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure: Mapped[str | None] = mapped_column(String(200))
     sha256: Mapped[str] = mapped_column(String(64))
     byte_size: Mapped[int]
     content: Mapped[bytes] = mapped_column(deferred=True)
@@ -108,6 +145,7 @@ class Source(Base):
 class SourcePassage(Base):
     __tablename__ = "passages"
     __table_args__ = (
+        Index("ix_passages_search_vector", "search_vector", postgresql_using="gin"),
         UniqueConstraint("source_id", "ordinal", name="uq_passages_source_ordinal"),
         CheckConstraint(
             "ordinal >= 1 AND start_byte >= 0 AND end_byte > start_byte "
@@ -122,7 +160,11 @@ class SourcePassage(Base):
     extractor: Mapped[str] = mapped_column(String(32))
     ordinal: Mapped[int]
     body: Mapped[str] = mapped_column(Text)
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR, Computed("to_tsvector('simple'::regconfig, body)", persisted=True)
+    )
     start_byte: Mapped[int]
     end_byte: Mapped[int]
     start_line: Mapped[int]
     end_line: Mapped[int]
+    page_number: Mapped[int | None]

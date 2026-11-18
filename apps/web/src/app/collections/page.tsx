@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { access, list, open, type Access, type Problem } from "@/lib/collections";
-import { saveCollection } from "./actions";
+import { addPage, changeSource, saveCollection } from "./actions";
 import { signOut } from "@/app/auth/actions";
 import { SubmitButton } from "./submit-button";
 import { SourceUpload } from "./source-upload";
+import { PassageSearch } from "./passage-search";
 import { listSources, sourceStatus } from "@/lib/sources";
 
 export const dynamic = "force-dynamic";
@@ -12,9 +13,14 @@ export const metadata = { title: "Private collections | SourceThread" };
 const link = "font-medium text-emerald-900 underline underline-offset-4";
 const panel = "mt-6 rounded-xl border border-stone-300 bg-white/60 p-5 sm:p-7";
 const messages = {
+  pageSaved: "Page saved to the collection.",
+  invalidUrl: "Enter a public HTTP or HTTPS page URL.",
+  scheduled: "Source queued for processing.",
+  removed: "Source and its searchable passages removed.",
+  sourceChanged: "The source status changed. Check the available actions below.",
   uploaded: "File saved to this collection.",
-  tooLarge: "Choose a file up to 256 KiB.",
-  invalidFile: "Choose a UTF-8 .txt file.",
+  tooLarge: "Choose a .txt up to 256 KiB or a PDF up to 4 MiB.",
+  invalidFile: "Choose a UTF-8 text file or a text-based PDF.",
   unavailable: "Collections are temporarily unavailable. Try again shortly.",
   missing: "Collection not found.",
   invalid: "Check the collection name or return to your collection list.",
@@ -85,18 +91,41 @@ async function Detail({ session, id, before }: { session: Access; id: string; be
     <Link className={link} href="/collections">Back to collections</Link>
     <h2 className="mt-6 break-words font-serif text-3xl">{result.data.name}</h2>
     <NameForm subject={session.subject} collection={result.data} />
+    <PassageSearch key={session.subject + id + (sources.ok ? sources.data.items.map(s => s.id + s.status + s.indexed_at).join() : "")} subject={session.subject} collection={id} />
     <section className={panel} aria-labelledby="sources-heading">
       <h2 id="sources-heading" className="mb-5 font-serif text-2xl">Sources</h2>
       <SourceUpload subject={session.subject} collection={id} />
+      <form action={addPage.bind(null, session.subject, id)} className="mt-6 space-y-2">
+        <label htmlFor="page-url" className="block font-medium">Import a public web page</label>
+        <input id="page-url" type="url" name="url" required maxLength={2048} placeholder="https://example.com/article"
+          className="w-full rounded-md border border-stone-400 bg-white px-3 py-2" />
+        <SubmitButton label="Import page" />
+      </form>
       {!sources.ok ? <Failure problem={sources.problem} /> : <>
         {sources.data.items.length ? <ul className="mt-5 divide-y divide-stone-200">
           {sources.data.items.map(source => <li key={source.id} className="py-3">
-            <span className="break-all">{source.filename}</span>
+            <span className="break-all">{source.url ?? source.filename}</span>
             <p className="text-sm text-stone-600">
               {source.status === "ready"
                 ? `${source.passage_count} ${source.passage_count === 1 ? "passage" : "passages"} extracted`
                 : sourceStatus[source.status]} · {source.byte_size} bytes
             </p>
+            {source.failure && <p className="text-sm" role="status">{source.failure}</p>}
+            {source.kind === "web" && source.indexed_at && <p className="text-sm text-stone-600">
+              Searchable snapshot from {new Date(source.indexed_at).toISOString().replace("T", " ").slice(0, 16)} UTC
+            </p>}
+            <div className="mt-2 flex flex-wrap items-start gap-4 text-sm">
+              {source.status === "failed" && <form action={changeSource.bind(null, session.subject, id, source.id, "retry")}>
+                <button className={link}>Retry</button></form>}
+              {source.kind === "web" && source.status === "ready" && <form action={changeSource.bind(null, session.subject, id, source.id, "refresh")}>
+                <button className={link}>Refresh page</button></form>}
+              <details><summary className="cursor-pointer">Delete source</summary>
+                <form action={changeSource.bind(null, session.subject, id, source.id, "delete")} className="mt-2">
+                  <p>Remove this source and its searchable passages?</p>
+                  <button className={link}>Confirm deletion</button>
+                </form>
+              </details>
+            </div>
           </li>)}
         </ul> : <p className="mt-5">{before ? "No older sources." : "No files uploaded yet."}</p>}
         <nav className="mt-3 flex gap-4" aria-label="Source pages">

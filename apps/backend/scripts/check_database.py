@@ -12,10 +12,13 @@ import logging
 import os
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 from time import monotonic
+from unittest.mock import patch
 from uuid import uuid4
 
+from check_question_admission import check_questions
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, Engine
@@ -26,6 +29,7 @@ from sourcethread.core.config import Settings
 from sourcethread.core.request_logging import RequestFormatter
 from sourcethread.db.runtime import CONNECT_ARGS
 from sourcethread.db.schema import expected_revision
+from sourcethread.web_import import ImportProblem
 from sourcethread.worker import Claim, claim_next, finish, process_one
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -236,6 +240,37 @@ def check_text_upload(client: TestClient, target: Engine) -> None:
     )
     require(not process_one(target), "Finished work was claimed again")
 
+    search = path.removesuffix("/sources") + "/search"
+    terms = {"query": " TWO one "}
+    response = client.post(search, headers=owner, json=terms)
+    require(response.status_code == 200, "Owner search failed")
+    hits = response.json()["items"]
+    require(len(hits) == 1, "Expected one matching passage")
+    hit = hits[0]
+    require(
+        hit["source_id"] == uploaded.json()["id"]
+        and hit["filename"] == "notes.txt"
+        and (hit["start_line"], hit["end_line"]) == (1, 2)
+        and data[hit["start_byte"] : hit["end_byte"]].decode() == hit["body"],
+        "Search citation does not resolve to the original text",
+    )
+    require(client.post(search, headers=other, json=terms).status_code == 404, "Foreign search")
+    require(client.post(search, json=terms).status_code == 401, "Anonymous search")
+    require(
+        client.post(search, headers=owner, json={"query": "one missing"}).json() == {"items": []},
+        "Search returned a partial match",
+    )
+    require(
+        client.post(search, headers=owner, json={"query": "!"}).status_code == 422,
+        "Search admitted an empty set of terms",
+    )
+    empty = client.post("/api/v1/collections", headers=owner, json={"name": "Empty"})
+    empty_search = f"/api/v1/collections/{empty.json()['id']}/search"
+    require(
+        client.post(empty_search, headers=owner, json=terms).json() == {"items": []},
+        "Passages crossed a collection boundary",
+    )
+
     failed = client.post(
         path, headers=owner | {**headers, "X-Filename": "invalid.txt"}, content=data
     )
@@ -251,9 +286,61 @@ def check_text_upload(client: TestClient, target: Engine) -> None:
         any(row["id"] == failed.json()["id"] and row["status"] == "failed" for row in rows),
         "Integrity failure was not visible",
     )
+    check_imports(client, target, path, owner, other)
 
 
-def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
+def check_imports(
+    client: TestClient, target: Engine, path: str, owner: dict[str, str], other: dict[str, str]
+) -> None:
+    def matches(term: str) -> list[dict[str, object]]:
+        result: list[dict[str, object]] = client.post(
+            path.removesuffix("/sources") + "/search", headers=owner, json={"query": term}
+        ).json()["items"]
+        return result
+
+    pdf = client.post(
+        path,
+        headers=owner | {"X-Filename": "guide.pdf", "Content-Type": "application/pdf"},
+        content=(BACKEND / "tests/fixtures/two-pages.pdf").read_bytes(),
+    )
+    require(pdf.status_code == 201 and process_one(target), "PDF ingestion failed")
+    require([hit["page_number"] for hit in matches("kestrel")] == [2], "Incorrect PDF citation")
+    url = "https://example.org/article"
+    created = client.post(path + "/web", headers=owner, json={"url": url})
+    require(created.status_code == 201, "URL import failed")
+    item = path + "/" + created.json()["id"]
+    require(
+        client.post(path + "/web", headers=owner, json={"url": url}).status_code == 200,
+        "Duplicate URL queued twice",
+    )
+    for action in ("retry", "refresh"):
+        require(
+            client.post(item + "/" + action, headers=other).status_code == 404, "Foreign update"
+        )
+    require(client.delete(item, headers=other).status_code == 404, "Foreign delete")
+    with patch("sourcethread.worker.read_document", return_value=(["albatross"], url)):
+        require(process_one(target), "Web worker did not claim source")
+    require(matches("albatross")[0]["citation_url"] == url, "Web citation mismatch")
+    require(client.post(item + "/refresh", headers=owner).status_code == 200, "Refresh failed")
+    with patch("sourcethread.worker.read_document", side_effect=ImportProblem("Page unavailable.")):
+        process_one(target)
+    require(len(matches("albatross")) == 1, "Failed refresh lost active snapshot")
+    require(client.post(item + "/retry", headers=owner).status_code == 200, "Retry failed")
+    with patch("sourcethread.worker.read_document", return_value=(["starling"], url)):
+        process_one(target)
+    require(
+        not matches("albatross") and len(matches("starling")) == 1, "Snapshot replacement failed"
+    )
+    client.post(item + "/refresh", headers=owner)
+    stale = claim_next(target)
+    assert isinstance(stale, Claim)
+    require(client.delete(item, headers=owner).status_code == 204, "Delete failed")
+    require(not finish(target, stale, []) and not matches("starling"), "Deleted source resurfaced")
+
+
+def verify(
+    target: Engine, url: URL, *, restart_service: bool, questions_only: bool = False
+) -> None:
     env = {
         **os.environ,
         "DATABASE_URL": url.render_as_string(hide_password=False),
@@ -267,6 +354,14 @@ def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
     logger.addHandler(handler)
     app = create_app(settings, request_logger=logger)
     with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
+        if questions_only:
+            migration(["upgrade", "head"], env)
+            migration(["check"], env)
+            migration(["downgrade", "0008_source_imports"], env)
+            migration(["upgrade", "head"], env)
+            check_questions(client, target, settings)
+            print("[database] Question access, concurrency, retries, reset and rollback passed.")
+            return
         print("[database] Initial and repeated migrations, readiness, and rollback", flush=True)
         check_readiness(client, "missing")
         migration(["upgrade", "head"], env)
@@ -306,8 +401,12 @@ def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
             transaction.rollback()
         check_readiness(client, "ok")
 
-        print("[database] Private text upload, retry, and listing", flush=True)
+        print(
+            "[database] Private uploads, PDF citations, web snapshots, retry, refresh and delete",
+            flush=True,
+        )
         check_text_upload(client, target)
+        check_questions(client, target, settings)
 
         if restart_service:
             print(
@@ -347,6 +446,11 @@ def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--questions-only",
+        action="store_true",
+        help="Check question admission and its migration only.",
+    )
+    parser.add_argument(
         "--restart-service",
         action="store_true",
         help="Briefly stop/start only the project db service.",
@@ -370,7 +474,19 @@ def main() -> int:
         target = create_engine(
             test_url, poolclass=NullPool, connect_args=CONNECT_ARGS, hide_parameters=True
         )
-        verify(target, test_url, restart_service=args.restart_service)
+        verify(
+            target,
+            test_url,
+            restart_service=args.restart_service,
+            questions_only=args.questions_only,
+        )
+    except AssertionError as error:
+        frame = traceback.extract_tb(error.__traceback__)[-1]
+        print(
+            f"[database] FAILED check at {Path(frame.filename).name}:{frame.lineno}",
+            file=sys.stderr,
+        )
+        failed = True
     except CheckFailure as error:
         print(f"[database] FAILED: {error}", file=sys.stderr)
         failed = True

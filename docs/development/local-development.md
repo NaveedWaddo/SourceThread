@@ -88,7 +88,11 @@ uv run --project apps/backend alembic -c apps/backend/alembic.ini upgrade head
 uv run --project apps/backend alembic -c apps/backend/alembic.ini current
 ```
 
-Expected revision: `0006_source_passages (head)`. Stop existing workers before upgrading, then restart them with the updated code. Previously verified or in-flight sources are queued for passage extraction. Open a collection to upload a UTF-8 `.txt` file of up to 256 KiB.
+Expected revision is `0009_question_admission (head)`. Stop existing workers before upgrading and restart with the updated code. In a collection, upload a UTF-8 text file (256 KiB) or a text-based PDF (4 MiB, 150 pages), or enter a public HTTP(S) page URL. The worker needs outbound IPv4 connectivity for web imports. Search shows file lines, PDF pages or lines in the saved web text. The source list offers retry after failure, refresh for a saved page, and confirmed deletion.
+
+S4-01 question admission can be inspected in the backend development `/docs` page. Sign in using `POST /api/v1/auth/login`, authorize with the returned bearer token, then submit `{"question":"What does this document explain?"}` to `POST /api/v1/collections/{collection_id}/questions` with a UUID `Idempotency-Key` header. New submissions return 201 and an `accepted` run. Resending the same body and key returns 200 and the same run ID. Use `GET /api/v1/me/question-allowance` to inspect usage or `GET /api/v1/collections/{collection_id}/questions/{run_id}` to reopen the accepted question.
+
+The default is five accepted questions per day across all collections, resetting at midnight India time. Set `DAILY_QUESTION_LIMIT` in the backend environment and restart the API to change it. New submissions over the allowance receive 429 with the reset time. The question UI and answer generation follow in later Stage 4 tasks. Run the focused database check with `uv run --project apps/backend --locked python apps/backend/scripts/check_database.py --questions-only`.
 
 The project is `sourcethread`, the service is `db`, and the named volume is `sourcethread_postgres_data`. The database binds only to `127.0.0.1:5433`. PostgreSQL 18 stores major-specific data beneath the mounted `/var/lib/postgresql` directory. The image is pinned by tag and verified digest. The official image's bootstrap role is a superuser inside this isolated development container; production migration/runtime privilege separation remains deployment work.
 

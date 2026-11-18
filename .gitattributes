@@ -9,6 +9,7 @@
 *.sh text eol=lf
 *.toml text eol=lf
 *.lock text eol=lf
+*.pdf binary
 *.css text eol=lf
 *.mjs text eol=lf
 *.d.ts text eol=lf

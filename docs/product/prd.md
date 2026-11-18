@@ -36,7 +36,7 @@ Two outcomes matter together:
 - Each user's knowledge and conversations remain private; sharing and team collaboration are outside the current scope.
 - The assistant may search saved sources, follow source links, investigate the web when requested, and produce answers and reports.
 - External write actions such as editing connected documents or creating tickets are outside the current scope.
-- The initial daily allowance is approximately three to five submitted questions. Each follow-up counts as another question. The exact default remains open and must be configurable.
+- The initial daily allowance is five accepted questions per account across collections, resetting at midnight India time. Each follow-up counts as another question. The limit is configurable. Retrying the same accepted submission counts once.
 - Providers and model choices are flexible. No cloud, monthly budget, or completion date is fixed.
 - SourceThread is independently deployable and does not require another learning project's backend, catalog, or database.
 - Implementation milestones do not imply early public launch. Release scope and readiness will be explicitly reviewed later.
@@ -116,7 +116,7 @@ Do not require the owner to choose every implementation detail. Explain and proc
 | Supported formats, OCR, file/page limits, refresh behavior | Designing source ingestion |
 | Collection and cross-collection search behavior | Designing navigation and retrieval scope |
 | Web enablement, crawling boundaries, discovered-source storage | Implementing web investigation |
-| Exact daily limit, reset timezone, failed/cancelled requests, regeneration | Implementing quota accounting |
+| Execution-failure refunds, cancellation and regeneration | Implementing run execution and recovery |
 | Conversation persistence, report export, source-version references | Designing history and report storage |
 | Memory consent, deletion, retention, provider data handling | Implementing durable memory and public data flows |
 | Initial providers, models, availability, spending limits | Running paid integration experiments |
