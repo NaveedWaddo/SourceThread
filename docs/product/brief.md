@@ -31,7 +31,7 @@ The owner has selected this product direction. Broader demand and usability have
 | Subject matter              | Documents and web pages across different subjects                                                                               |
 | Primary task                | Investigate and compare information across sources, with cited answers                                                          |
 | Agent capabilities          | Search saved sources, follow source links, investigate the web when requested, and produce answers and reports                  |
-| Daily allowance             | Initially approximately three to five submitted questions per user per day; the exact default is undecided                      |
+| Daily allowance             | Five accepted questions per account per day, resetting at midnight India time; configurable (confirmed 18 November 2026)       |
 | Counting unit               | Each submitted question counts as one use, including a follow-up question within an existing conversation                       |
 | Configurability             | The allowance must be changeable; provider and model choices must also be replaceable through an appropriate integration design |
 | Provider preference         | No provider is fixed. Azure Foundry, AWS Bedrock, and other suitable services remain candidates                                 |
@@ -39,7 +39,7 @@ The owner has selected this product direction. Broader demand and usability have
 
 Public signup does not make users' content public. Cross-user access to sources, conversations, memory, or generated reports is outside the agreed behavior.
 
-The daily counting unit is confirmed, but treatment of failed requests, retries, regeneration, cancellation, and the daily reset boundary remains for the PRD. A question allowance does not by itself define a monetary spending limit.
+Retries of the same accepted submission count once. Rejected submissions and database rollback consume zero units. Regeneration, cancellation and execution-failure policies will be detailed with the conversation workflow. A question allowance does not by itself define a monetary spending limit.
 
 ## 4. Representative user journey
 

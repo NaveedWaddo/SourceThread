@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import (
@@ -67,6 +67,25 @@ class Collection(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("app.accounts.id"))
     name: Mapped[str] = mapped_column(String(120))
+
+
+class QuestionRun(Base):
+    __tablename__ = "question_runs"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "idempotency_key", name="uq_question_runs_request"),
+        Index("ix_question_runs_owner_day", "owner_id", "quota_day"),
+        CheckConstraint("length(btrim(question)) BETWEEN 1 AND 4000", name="ck_question_runs_text"),
+        CheckConstraint("status = 'accepted'", name="ck_question_runs_status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("app.accounts.id"))
+    collection_id: Mapped[UUID] = mapped_column(ForeignKey("app.collections.id"))
+    idempotency_key: Mapped[UUID]
+    question: Mapped[str] = mapped_column(Text)
+    quota_day: Mapped[date]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(24), server_default="accepted")
 
 
 class Source(Base):

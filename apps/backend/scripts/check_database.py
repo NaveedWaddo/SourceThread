@@ -12,11 +12,13 @@ import logging
 import os
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 from time import monotonic
 from unittest.mock import patch
 from uuid import uuid4
 
+from check_question_admission import check_questions
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, Engine
@@ -336,7 +338,9 @@ def check_imports(
     require(not finish(target, stale, []) and not matches("starling"), "Deleted source resurfaced")
 
 
-def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
+def verify(
+    target: Engine, url: URL, *, restart_service: bool, questions_only: bool = False
+) -> None:
     env = {
         **os.environ,
         "DATABASE_URL": url.render_as_string(hide_password=False),
@@ -350,6 +354,14 @@ def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
     logger.addHandler(handler)
     app = create_app(settings, request_logger=logger)
     with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
+        if questions_only:
+            migration(["upgrade", "head"], env)
+            migration(["check"], env)
+            migration(["downgrade", "0008_source_imports"], env)
+            migration(["upgrade", "head"], env)
+            check_questions(client, target, settings)
+            print("[database] Question access, concurrency, retries, reset and rollback passed.")
+            return
         print("[database] Initial and repeated migrations, readiness, and rollback", flush=True)
         check_readiness(client, "missing")
         migration(["upgrade", "head"], env)
@@ -394,6 +406,7 @@ def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
             flush=True,
         )
         check_text_upload(client, target)
+        check_questions(client, target, settings)
 
         if restart_service:
             print(
@@ -433,6 +446,11 @@ def verify(target: Engine, url: URL, *, restart_service: bool) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--questions-only",
+        action="store_true",
+        help="Check question admission and its migration only.",
+    )
+    parser.add_argument(
         "--restart-service",
         action="store_true",
         help="Briefly stop/start only the project db service.",
@@ -456,7 +474,19 @@ def main() -> int:
         target = create_engine(
             test_url, poolclass=NullPool, connect_args=CONNECT_ARGS, hide_parameters=True
         )
-        verify(target, test_url, restart_service=args.restart_service)
+        verify(
+            target,
+            test_url,
+            restart_service=args.restart_service,
+            questions_only=args.questions_only,
+        )
+    except AssertionError as error:
+        frame = traceback.extract_tb(error.__traceback__)[-1]
+        print(
+            f"[database] FAILED check at {Path(frame.filename).name}:{frame.lineno}",
+            file=sys.stderr,
+        )
+        failed = True
     except CheckFailure as error:
         print(f"[database] FAILED: {error}", file=sys.stderr)
         failed = True

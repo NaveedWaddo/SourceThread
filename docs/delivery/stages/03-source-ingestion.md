@@ -1,14 +1,16 @@
 # Stage 3 — Source ingestion
 
+PRs #10–12 have merged. PRs #11 and #12 targeted feature branches, so [PR #13](https://github.com/NaveedWaddo/SourceThread/pull/13) integrates their results into main. The UI checks below remain pending.
+
 | Task | Outcome | Status |
 | --- | --- | --- |
 | S3-01 | Upload and list private UTF-8 text files | Done (PR #9) |
-| S3-02 | Durable processing jobs and status | Awaiting review (PR #10) |
-| S3-03 | Extract passages with source locations | Awaiting review (PR #10) |
-| S3-04 | Index and search within authorized collections | Awaiting review (PR #11) |
-| S3-05 | Import text-based PDFs with page references | Awaiting review |
-| S3-06 | Import public web pages | Awaiting review |
-| S3-07 | Retry, refresh and delete sources | Awaiting review |
+| S3-02 | Durable processing jobs and status | Merged (PR #10), UI check pending |
+| S3-03 | Extract passages with source locations | Merged (PR #10), UI check pending |
+| S3-04 | Index and search within authorized collections | Merged (PR #11), main integration pending |
+| S3-05 | Import text-based PDFs with page references | Merged (PR #12), main integration pending |
+| S3-06 | Import public web pages | Merged (PR #12), main integration pending |
+| S3-07 | Retry, refresh and delete sources | Merged (PR #12), main integration pending |
 
 S3-01 accepts nonempty `.txt` files up to 256 KiB. The original bytes and metadata commit together in PostgreSQL. Identical retries in the same collection reuse the source. Revisit private object storage for larger files or independent worker storage.
 
