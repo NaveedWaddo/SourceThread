@@ -236,6 +236,37 @@ def check_text_upload(client: TestClient, target: Engine) -> None:
     )
     require(not process_one(target), "Finished work was claimed again")
 
+    search = path.removesuffix("/sources") + "/search"
+    terms = {"query": " TWO one "}
+    response = client.post(search, headers=owner, json=terms)
+    require(response.status_code == 200, "Owner search failed")
+    hits = response.json()["items"]
+    require(len(hits) == 1, "Expected one matching passage")
+    hit = hits[0]
+    require(
+        hit["source_id"] == uploaded.json()["id"]
+        and hit["filename"] == "notes.txt"
+        and (hit["start_line"], hit["end_line"]) == (1, 2)
+        and data[hit["start_byte"] : hit["end_byte"]].decode() == hit["body"],
+        "Search citation does not resolve to the original text",
+    )
+    require(client.post(search, headers=other, json=terms).status_code == 404, "Foreign search")
+    require(client.post(search, json=terms).status_code == 401, "Anonymous search")
+    require(
+        client.post(search, headers=owner, json={"query": "one missing"}).json() == {"items": []},
+        "Search returned a partial match",
+    )
+    require(
+        client.post(search, headers=owner, json={"query": "!"}).status_code == 422,
+        "Search admitted an empty set of terms",
+    )
+    empty = client.post("/api/v1/collections", headers=owner, json={"name": "Empty"})
+    empty_search = f"/api/v1/collections/{empty.json()['id']}/search"
+    require(
+        client.post(empty_search, headers=owner, json=terms).json() == {"items": []},
+        "Passages crossed a collection boundary",
+    )
+
     failed = client.post(
         path, headers=owner | {**headers, "X-Filename": "invalid.txt"}, content=data
     )

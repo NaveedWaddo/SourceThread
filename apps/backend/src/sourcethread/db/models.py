@@ -3,6 +3,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -108,6 +110,7 @@ class Source(Base):
 class SourcePassage(Base):
     __tablename__ = "passages"
     __table_args__ = (
+        Index("ix_passages_search_vector", "search_vector", postgresql_using="gin"),
         UniqueConstraint("source_id", "ordinal", name="uq_passages_source_ordinal"),
         CheckConstraint(
             "ordinal >= 1 AND start_byte >= 0 AND end_byte > start_byte "
@@ -122,6 +125,9 @@ class SourcePassage(Base):
     extractor: Mapped[str] = mapped_column(String(32))
     ordinal: Mapped[int]
     body: Mapped[str] = mapped_column(Text)
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR, Computed("to_tsvector('simple'::regconfig, body)", persisted=True)
+    )
     start_byte: Mapped[int]
     end_byte: Mapped[int]
     start_line: Mapped[int]
