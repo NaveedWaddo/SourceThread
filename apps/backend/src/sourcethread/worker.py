@@ -18,6 +18,7 @@ from sqlalchemy.exc import OperationalError
 from sourcethread.core.config import load_settings
 from sourcethread.db.models import SourcePassage
 from sourcethread.db.runtime import CONNECT_ARGS
+from sourcethread.indexing.queue import INVALIDATE
 from sourcethread.passages import EXTRACTOR, Passage, extract
 from sourcethread.web_import import ImportProblem
 
@@ -102,7 +103,7 @@ def finish(
                 indexed_at=CASE WHEN :count>0 THEN now() ELSE indexed_at END,
                 lease_id=NULL, lease_until=NULL
             WHERE id=:id AND status='processing' AND lease_id=:lease
-              AND lease_until > clock_timestamp() RETURNING id
+              AND lease_until > clock_timestamp() RETURNING id, collection_id
         """),
             {
                 "id": claim.source_id,
@@ -132,6 +133,7 @@ def finish(
                 for p in passages
             ],
         )
+        db.execute(INVALIDATE, {"collection_id": row.collection_id})
         return True
 
 

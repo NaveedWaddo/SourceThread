@@ -13,7 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -168,3 +168,59 @@ class SourcePassage(Base):
     start_line: Mapped[int]
     end_line: Mapped[int]
     page_number: Mapped[int | None]
+
+
+class CollectionIndex(Base):
+    __tablename__ = "collection_indexes"
+    __table_args__ = (
+        CheckConstraint("revision >= 1 AND attempts >= 0", name="ck_collection_indexes_counts"),
+        CheckConstraint(
+            "(status='processing' AND lease_id IS NOT NULL AND lease_until IS NOT NULL) OR "
+            "(status IN ('queued','ready','failed') AND lease_id IS NULL AND lease_until IS NULL)",
+            name="ck_collection_indexes_state",
+        ),
+        CheckConstraint(
+            "status <> 'ready' OR (active_generation IS NOT NULL "
+            "AND indexed_revision IS NOT NULL AND indexed_revision=revision)",
+            name="ck_collection_indexes_ready",
+        ),
+    )
+    collection_id: Mapped[UUID] = mapped_column(
+        ForeignKey("app.collections.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[int] = mapped_column(server_default=text("1"))
+    status: Mapped[str] = mapped_column(String(24), server_default="queued")
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    lease_id: Mapped[UUID | None]
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    active_generation: Mapped[UUID | None]
+    indexed_revision: Mapped[int | None]
+    failure: Mapped[str | None] = mapped_column(String(200))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("clock_timestamp()")
+    )
+
+
+class IndexGeneration(Base):
+    __tablename__ = "index_generations"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('building','ready','garbage')", name="ck_index_generation_state"
+        ),
+        CheckConstraint("passage_count >= 0", name="ck_index_generation_count"),
+        Index("ix_index_generations_collection", "collection_id"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    # Deliberately no cascading FK: keep a cleanup tombstone if its owner is removed.
+    collection_id: Mapped[UUID]
+    owner_id: Mapped[UUID]
+    revision: Mapped[int]
+    configuration_hash: Mapped[str] = mapped_column(String(64))
+    manifest_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(24), server_default="building")
+    passage_count: Mapped[int]
+    lexical: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("clock_timestamp()")
+    )
+    last_cleanup_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

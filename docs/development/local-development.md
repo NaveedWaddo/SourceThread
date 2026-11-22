@@ -332,7 +332,51 @@ Future workers call `ModelRuntime.generate()` or `embed()` inside an async conte
 
 References: [Azure v1 endpoints](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle), [Bedrock Converse](https://docs.aws.amazon.com/boto3/latest/reference/services/bedrock-runtime/client/converse.html).
 
-## 8. Review and commit
+## 8. Hybrid source indexing (S4-02b)
+
+Extraction and retrieval indexing are separate jobs. The existing ingestion worker saves passages and queues their collection for indexing. Existing sources need an explicit backfill. The search UI still uses PostgreSQL keyword search until S4-02c; accepted questions still do not execute models.
+
+From the repository root, synchronize dependencies, start local storage, and migrate before starting the API or ingestion worker:
+
+```powershell
+uv sync --project apps/backend --locked
+docker compose --env-file infra/.env -f infra/compose.yaml up -d db chroma
+uv run --project apps/backend --locked alembic -c apps/backend/alembic.ini upgrade head
+```
+
+Chroma is pinned to 1.5.9 and persists in `sourcethread_chroma_data` at container `/data`. It binds only to `127.0.0.1:8001`; it has no public authentication and must stay local. If changing the port, set `CHROMA_PORT` in `infra/.env` and matching `INDEX_CHROMA_PORT` in `apps/backend/.env`. No frontend access to Chroma is needed. `INDEX_MAX_PASSAGES` defaults to 5,000 per collection, an operational guard rather than a measured capacity.
+
+Configure the Azure resource endpoint/key as in section 7. Enqueueing is free of inference and repeatable; it schedules missing, failed or configuration-incompatible indexes:
+
+```powershell
+uv run --project apps/backend --locked python -m sourcethread.indexing enqueue --collection <COLLECTION_UUID>
+# Explicit bulk backfill instead:
+uv run --project apps/backend --locked python -m sourcethread.indexing enqueue --all
+```
+
+Use `--rebuild` with enqueue to rebuild a ready index, for example after losing Chroma data. Compatible unchanged passage vectors are reused where available. Changing the embedding deployment/version/dimensions creates a different index identity. Keep catalog versions consistent with Azure deployment upgrades; remote version changes are not automatically detected.
+
+**Billable operation, not run during this implementation:** after agreeing a live-call budget and setting `AI_AZURE_ENABLED=true`, run:
+
+```powershell
+uv run --project apps/backend --locked python -m sourcethread.indexing work --allow-paid-embeddings --once
+```
+
+`--once` attempts at most one queued collection, which can require multiple embedding calls. Omit it only when deliberately running a continuous worker. Batches contain at most 32 passages; each passage is capped at 8,000 UTF-8 bytes, a conservative token bound for the selected embedding tokenizer. Oversized passages fail without truncating citation text. Logs report generation IDs, embedded/reused counts, provider-reported input tokens and elapsed time, not document text. A crash after a provider accepts a batch can cause another billed call on recovery; partial failed generations are not a durable embedding cache. There is no monetary spending cap yet.
+
+Inspect `GET /api/v1/collections/{collection_id}/index` with the owner's bearer token for `not_indexed`, `queued`, `processing`, `ready` or `failed`. This is separate from each source's extraction status. Only a complete, current generation can be used for future hybrid search; an older pointer retained during rebuilding is for vector reuse. Failed jobs require explicit enqueue; abandoned leases are recoverable with a maximum of three attempts.
+
+Source deletion immediately invalidates the collection and clears its lexical snapshots. External vectors are removed asynchronously by worker cleanup or this non-inference command (at most 20 generation tombstones per invocation):
+
+```powershell
+uv run --project apps/backend --locked python -m sourcethread.indexing cleanup
+# Focused local storage contracts; synthetic embeddings, no cloud credentials/calls:
+uv run --project apps/backend --locked python apps/backend/scripts/check_database.py --indexing-only
+```
+
+Cleanup keeps small generation tombstones and can run repeatedly to catch late writes from expired workers. Stop workers and finish external cleanup before downgrading migration `0010_hybrid_indexing`; a database downgrade cannot remove Chroma data by itself. The focused check uses a disposable PostgreSQL database and uniquely named Chroma collections, removes its test resources, and leaves development schemas unchanged. If `uv` is stored in a PowerShell variable, invoke it with `& $uv`, not `$uv run`.
+
+## 9. Review and commit
 
 For future tasks, leave changes unstaged and uncommitted until the owner reviews and explicitly authorizes committing. Inspect tracked edits with `git diff`; new files need opening individually or reviewing in the editor's Source Control view because ordinary `git diff` does not show their contents.
 

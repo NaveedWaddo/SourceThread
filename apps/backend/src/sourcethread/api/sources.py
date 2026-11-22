@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from sourcethread.api.accounts import Owner, Session
 from sourcethread.db.models import Collection, Source
+from sourcethread.indexing.queue import CLEAR_ACTIVE, INVALIDATE, PURGE
 from sourcethread.web_import import page_url
 
 router = APIRouter(prefix="/api/v1/collections/{collection_id}/sources", tags=["sources"])
@@ -278,5 +279,9 @@ async def remove_source(
     collection_id: UUID, source_id: UUID, owner: Owner, session: Session
 ) -> Response:
     source = await lock_source(collection_id, source_id, owner, session)
+    parameters = {"collection_id": collection_id}
+    await session.execute(INVALIDATE, parameters)
+    await session.execute(PURGE, parameters)
+    await session.execute(CLEAR_ACTIVE, parameters)
     await session.delete(source)
     return Response(status_code=204)
