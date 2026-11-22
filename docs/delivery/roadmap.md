@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: Stage 3 integration and UI review are pending. Stage 4 question admission is implemented for review.
+Status: Stage 3 is merged with manual UI review pending. Stage 4 admission, providers and hybrid indexing are implemented; authorized hybrid retrieval is next.
 
 Related: [PRD](../product/prd.md) · [Journeys](../product/user-journeys.md) · [Architecture](../design/architecture.md) · [Task template](task-template.md) · [Stage 1 tasks](stages/01-foundation.md)
 
@@ -79,6 +79,6 @@ For routine tasks, a short stage entry with the outcome, check result, and any o
 
 Completed preparation: product brief, high-level PRD, user journeys, proposed architecture, initial ADRs, experiment backlog, and Git conventions. S1-01 completed the accepted foundation design and ADR-004 on 9 November 2026. S1-02 now supplies separately runnable web/API skeletons, dependency locks, configuration validation, request diagnostics, and local verification.
 
-Accounts and private collections merged in PR #8. CI/CD is deferred to Stage 7. Stage 4 admission is implemented for review; Stages 5–7 remain planned.
+Accounts and private collections merged in PR #8. CI/CD is deferred to Stage 7. Stage 4 admission and provider integrations are merged; Stages 5–7 remain planned.
 
-Review Stage 3 integration and the S4-01 submission API, then connect accepted runs to LangGraph. See the [Stage 3 tracker](stages/03-source-ingestion.md) and [Stage 4 tracker](stages/04-first-conversation.md).
+Implement authorized hybrid retrieval (S4-02c) before LangGraph execution (S4-02d). See the [Stage 3 tracker](stages/03-source-ingestion.md) and authoritative [Stage 4 tracker](stages/04-first-conversation.md).

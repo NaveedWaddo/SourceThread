@@ -18,6 +18,7 @@ from time import monotonic
 from unittest.mock import patch
 from uuid import uuid4
 
+from check_indexing import check_indexing
 from check_question_admission import check_questions
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
@@ -339,7 +340,12 @@ def check_imports(
 
 
 def verify(
-    target: Engine, url: URL, *, restart_service: bool, questions_only: bool = False
+    target: Engine,
+    url: URL,
+    *,
+    restart_service: bool,
+    questions_only: bool = False,
+    indexing_only: bool = False,
 ) -> None:
     env = {
         **os.environ,
@@ -354,6 +360,17 @@ def verify(
     logger.addHandler(handler)
     app = create_app(settings, request_logger=logger)
     with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
+        if indexing_only:
+            print(
+                "[database] Indexing migration, leases, publication, reuse and cleanup", flush=True
+            )
+            migration(["upgrade", "head"], env)
+            migration(["check"], env)
+            migration(["downgrade", "0009_question_admission"], env)
+            migration(["upgrade", "head"], env)
+            check_indexing(client, target)
+            print("[database] Indexing contracts passed with synthetic embeddings only.")
+            return
         if questions_only:
             migration(["upgrade", "head"], env)
             migration(["check"], env)
@@ -446,6 +463,11 @@ def verify(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--indexing-only",
+        action="store_true",
+        help="Check hybrid indexing using local Chroma and fake embeddings.",
+    )
+    parser.add_argument(
         "--questions-only",
         action="store_true",
         help="Check question admission and its migration only.",
@@ -479,6 +501,7 @@ def main() -> int:
             test_url,
             restart_service=args.restart_service,
             questions_only=args.questions_only,
+            indexing_only=args.indexing_only,
         )
     except AssertionError as error:
         frame = traceback.extract_tb(error.__traceback__)[-1]
