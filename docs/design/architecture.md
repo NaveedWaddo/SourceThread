@@ -254,6 +254,8 @@ The catalog maps a public model choice to a serving provider, deployment ID, ada
 
 Manual selection respects the user's choice. Auto filters for permissions, context, tool support, budget, and availability before applying a policy informed by evaluations. Provider fallback must be visible and respect the same constraints. A compatible new deployment may be configuration-only; a new protocol needs adapter work and tests. Embedding-model changes follow an index migration plan distinct from generation-model changes.
 
+S4-02a starts with validated JSON catalog entries and direct Azure OpenAI v1 Responses/embeddings and Bedrock Converse adapters. JSON keeps additions reviewable without an administration service; reconsider PostgreSQL catalog management when runtime administration is needed. Direct SDKs keep usage/error/retry behavior explicit without operating a gateway. The current adapter contract covers buffered text and embeddings; streaming, tools, Auto and automatic fallback remain future work. SDK retries are disabled to avoid hidden repeat charges. Azure requests set `store=false`, which is not a zero-retention guarantee. Configured versions and provider-reported identity remain distinct; Converse does not independently report the resolved model version. Durable persistence of results belongs to the upcoming answer-execution task.
+
 ### Memory
 
 Separate recent conversation turns, generated summaries, explicit longer-term user facts, and retrieved source evidence. Retain provenance and scope. Summaries are lossy and can be wrong; memory should not override a source or become an undeletable copy of deleted material. Ownership checks apply to checkpoint access and memory tools as well as visible history.

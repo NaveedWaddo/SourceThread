@@ -298,7 +298,41 @@ The backend uses a `src` package and editable installation rather than adding pa
 
 These are dependency compatibility findings, not comparative performance results. Reconsider versions through explicit upgrades and relevant checks. No benchmark numbers or cloud/provider choices are implied.
 
-## 7. Review and commit
+## 7. Optional model integrations (S4-02a)
+
+Run `uv sync --project apps/backend --locked`. Add these values to the ignored `apps/backend/.env`, preserving existing settings:
+
+```dotenv
+AI_AZURE_ENABLED=true
+AI_AZURE_BASE_URL=https://sourcethread-dev-naveed.services.ai.azure.com/openai/v1/
+AI_AZURE_API_KEY=YOUR_RESOURCE_KEY
+AI_BEDROCK_ENABLED=true
+AI_AWS_REGION=ap-southeast-2
+AI_AWS_PROFILE=sourcethread-dev
+AI_TIMEOUT_SECONDS=30
+```
+
+The Azure inference URL ends in `/openai/v1/`, not `/api/projects/sourcethread`. Keep the key in backend `.env` only. Providers default to disabled; existing API/ingestion startup does not require them.
+
+`AI_AWS_PROFILE` selects an existing AWS SDK profile. For IAM Identity Center, use `aws configure sso --profile sourcethread-dev`, then `aws sso login --profile sourcethread-dev`. Use the SSO start URL/region from your AWS access portal; SSO's region can differ from Bedrock's region. The role needs `bedrock:InvokeModel`. Omit the profile setting to use the normal AWS credential chain, such as shell environment credentials or a deployed workload role. AWS credential environment variables must be exported in the shell; our dotenv loader does not export them to boto3.
+
+Offline configuration inspection (no credentials lookup or model calls):
+
+```powershell
+uv run --project apps/backend --locked python -m sourcethread.ai
+# If uv is not on PATH:
+& "$env:LOCALAPPDATA\SourceThread\tools\uv-0.13.7\uv.exe" run --project apps/backend --locked python -m sourcethread.ai
+```
+
+`configured` means local settings are valid, not that inference succeeded. The backend check script includes offline provider tests. Live application verification awaits an agreed spending budget.
+
+Model entries live in `apps/backend/src/sourcethread/ai/models.json`. Add a new entry, verify adapter compatibility, then switch the default; retain old entries for rollback. Azure targets are deployment names; Bedrock targets are model/inference-profile IDs. Configured Azure versions document the deployment and do not control its remote auto-upgrade policy. Embedding model/dimension changes require a new index generation.
+
+Future workers call `ModelRuntime.generate()` or `embed()` inside an async context manager. These are billable operations; question submission does not invoke them yet. Results distinguish completion, truncation and blocking. SDK retries/fallback are disabled. Bedrock runs off the event loop, but cancelling its await cannot cancel an already-sent request. Await outstanding work before closing the runtime. SDK timeouts are network-wait limits, not workflow deadlines.
+
+References: [Azure v1 endpoints](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle), [Bedrock Converse](https://docs.aws.amazon.com/boto3/latest/reference/services/bedrock-runtime/client/converse.html).
+
+## 8. Review and commit
 
 For future tasks, leave changes unstaged and uncommitted until the owner reviews and explicitly authorizes committing. Inspect tracked edits with `git diff`; new files need opening individually or reviewing in the editor's Source Control view because ordinary `git diff` does not show their contents.
 
