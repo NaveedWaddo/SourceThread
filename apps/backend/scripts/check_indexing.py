@@ -4,6 +4,7 @@ import asyncio
 from unittest.mock import patch
 from uuid import UUID
 
+from check_retrieval import check_retrieval
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.engine import Engine, RowMapping
@@ -123,6 +124,7 @@ def check_indexing(client: TestClient, engine: Engine) -> None:
             assert await process_one(engine, store, fake, config, 100)
             assert fake.count == 2  # The unchanged first passage reused its existing vector.
             assert await store.count(state()["active_generation"]) == 2
+            await check_retrieval(engine, store, SyntheticEmbeddings(), config, key)
 
             upload("third.txt", b"gamma evidence")
             active = state()["active_generation"]
@@ -193,4 +195,5 @@ def check_indexing(client: TestClient, engine: Engine) -> None:
             for generation in generations:
                 await store.delete(generation)
 
-    asyncio.run(verify())
+    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+        runner.run(verify())
