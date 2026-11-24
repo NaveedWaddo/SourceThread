@@ -20,6 +20,7 @@ from uuid import uuid4
 
 from check_indexing import check_indexing
 from check_question_admission import check_questions
+from check_retrieval_live import check_retrieval_live
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, Engine
@@ -346,6 +347,7 @@ def verify(
     restart_service: bool,
     questions_only: bool = False,
     indexing_only: bool = False,
+    live_retrieval: bool = False,
 ) -> None:
     env = {
         **os.environ,
@@ -360,6 +362,14 @@ def verify(
     logger.addHandler(handler)
     app = create_app(settings, request_logger=logger)
     with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
+        if live_retrieval:
+            print(
+                "[database] Disposable sample: one indexing and three query embedding calls",
+                flush=True,
+            )
+            migration(["upgrade", "head"], env)
+            check_retrieval_live(client, target)
+            return
         if indexing_only:
             print(
                 "[database] Indexing migration, leases, publication, reuse and cleanup", flush=True
@@ -463,6 +473,11 @@ def verify(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--live-retrieval",
+        action="store_true",
+        help="BILLABLE: index three sample passages and run three real Azure queries.",
+    )
+    parser.add_argument(
         "--indexing-only",
         action="store_true",
         help="Check hybrid indexing using local Chroma and fake embeddings.",
@@ -502,6 +517,7 @@ def main() -> int:
             restart_service=args.restart_service,
             questions_only=args.questions_only,
             indexing_only=args.indexing_only,
+            live_retrieval=args.live_retrieval,
         )
     except AssertionError as error:
         frame = traceback.extract_tb(error.__traceback__)[-1]

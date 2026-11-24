@@ -334,7 +334,7 @@ References: [Azure v1 endpoints](https://learn.microsoft.com/en-us/azure/foundry
 
 ## 8. Hybrid source indexing (S4-02b)
 
-Extraction and retrieval indexing are separate jobs. The existing ingestion worker saves passages and queues their collection for indexing. Existing sources need an explicit backfill. The search UI still uses PostgreSQL keyword search until S4-02c; accepted questions still do not execute models.
+Extraction and retrieval indexing are separate jobs. The existing ingestion worker saves passages and queues their collection for indexing. Existing sources need an explicit backfill. The search UI still uses PostgreSQL keyword search; S4-02c adds internal hybrid retrieval and an operator command. Accepted questions do not execute models until S4-02d.
 
 From the repository root, synchronize dependencies, start local storage, and migrate before starting the API or ingestion worker:
 
@@ -356,7 +356,7 @@ uv run --project apps/backend --locked python -m sourcethread.indexing enqueue -
 
 Use `--rebuild` with enqueue to rebuild a ready index, for example after losing Chroma data. Compatible unchanged passage vectors are reused where available. Changing the embedding deployment/version/dimensions creates a different index identity. Keep catalog versions consistent with Azure deployment upgrades; remote version changes are not automatically detected.
 
-**Billable operation, not run during this implementation:** after agreeing a live-call budget and setting `AI_AZURE_ENABLED=true`, run:
+**Billable operation:** with `AI_AZURE_ENABLED=true` and the resource endpoint/key configured, run:
 
 ```powershell
 uv run --project apps/backend --locked python -m sourcethread.indexing work --allow-paid-embeddings --once
@@ -375,6 +375,28 @@ uv run --project apps/backend --locked python apps/backend/scripts/check_databas
 ```
 
 Cleanup keeps small generation tombstones and can run repeatedly to catch late writes from expired workers. Stop workers and finish external cleanup before downgrading migration `0010_hybrid_indexing`; a database downgrade cannot remove Chroma data by itself. The focused check uses a disposable PostgreSQL database and uniquely named Chroma collections, removes its test resources, and leaves development schemas unchanged. If `uv` is stored in a PowerShell variable, invoke it with `& $uv`, not `$uv run`.
+
+### Inspect hybrid retrieval (S4-02c)
+
+Once your collection index is `ready`, inspect citation-ready evidence from the repository root:
+
+```powershell
+uv run --project apps/backend --locked python -m sourcethread.retrieval --username <USERNAME> --collection <COLLECTION_UUID> --allow-paid-embeddings
+```
+
+The command prompts for a question, uses one real Azure query-embedding request, searches Chroma/BM25, fuses rankings, and outputs JSON with passage text, source locations, generation/revision, ranks and input-token usage. It returns at most six whole passages within 8,000 characters. Question input allows up to 4,000 characters and 8,000 UTF-8 bytes. These are adjustable initial code limits in `retrieval/contracts.py` and `retrieval/ranking.py`, not measured optimal settings. An empty ready collection makes no embedding call. It does not generate an answer.
+
+This is a trusted local-operator command using database access; `--username` selects ownership scope and is not a public authentication mechanism. It does not create question runs or consume the daily allowance. Public users will reach hybrid retrieval through admitted question execution in S4-02d. The ordinary search page remains keyword-only.
+
+`index_not_ready` means extraction/indexing is pending or failed. `index_incompatible_rebuild_required` requires enqueueing and rebuilding with the current embedding configuration. `index_changed_retry_required` means refresh/deletion invalidated the searched generation; wait for indexing and retry explicitly. A Chroma failure fails hybrid retrieval rather than silently switching search modes. Ranked neighbours, including their RRF scores, do not prove that a question is answerable.
+
+Use `check_database.py --indexing-only` for the focused non-cloud indexing/retrieval checks. The following separate opt-in check makes **one sample-indexing batch and three real query-embedding calls**; it creates and removes its own test database/vector collections:
+
+```powershell
+uv run --project apps/backend --locked python apps/backend/scripts/check_database.py --live-retrieval
+```
+
+On 24 November the owner approved real development calls while monitoring Azure costs, with a monetary cap deferred. Requests remain bounded and SDK retries disabled. Normal `check.py` tests never invoke live providers. For this adapter, use `https://<resource>.services.ai.azure.com/openai/v1/`, not the Foundry `/api/projects/<project>` URL.
 
 ## 9. Review and commit
 

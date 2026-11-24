@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: Stage 3 is merged with manual UI review pending. Stage 4 admission, providers and hybrid indexing are implemented; authorized hybrid retrieval is next.
+Status: Stage 3 is merged with manual UI review pending. Stage 4 hybrid retrieval is implemented for review; LangGraph answer execution is next.
 
 Related: [PRD](../product/prd.md) · [Journeys](../product/user-journeys.md) · [Architecture](../design/architecture.md) · [Task template](task-template.md) · [Stage 1 tasks](stages/01-foundation.md)
 
@@ -81,4 +81,4 @@ Completed preparation: product brief, high-level PRD, user journeys, proposed ar
 
 Accounts and private collections merged in PR #8. CI/CD is deferred to Stage 7. Stage 4 admission and provider integrations are merged; Stages 5–7 remain planned.
 
-Implement authorized hybrid retrieval (S4-02c) before LangGraph execution (S4-02d). See the [Stage 3 tracker](stages/03-source-ingestion.md) and authoritative [Stage 4 tracker](stages/04-first-conversation.md).
+Review authorized hybrid retrieval (S4-02c), then implement LangGraph execution (S4-02d). See the [Stage 3 tracker](stages/03-source-ingestion.md) and authoritative [Stage 4 tracker](stages/04-first-conversation.md).
