@@ -1,0 +1,54 @@
+import "server-only";
+import { access } from "@/lib/collections";
+import { requireSameOrigin } from "@/lib/auth";
+import { validateApiOrigin } from "@/lib/health/config";
+import { isUuid } from "@/lib/questions";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
+async function forward(request: Request, mutation: boolean) {
+  try {
+    if (mutation) await requireSameOrigin();
+    const session = await access();
+    if (session.kind !== "authenticated") return json({ error: "Sign in to continue." }, session.kind === "signin" ? 401 : 503);
+    const params = new URL(request.url).searchParams;
+    if (params.get("account") !== session.subject) return json({ error: "Your account changed. Reload this page." }, 401);
+    const collection = params.get("collection"), run = params.get("run");
+    if (!isUuid(collection) || (run !== null && !isUuid(run))) return json({ error: "Invalid question address." }, 400);
+    const origin = validateApiOrigin(process.env.API_ORIGIN);
+    const headers = { Authorization: "Bearer " + session.token, Accept: "application/json" };
+    const call = (path: string, init?: RequestInit) => fetch(new URL("/api/v1" + path, origin), {
+      ...init, headers: { ...headers, ...init?.headers }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
+    });
+    let response: Response;
+    if (mutation) {
+      if (Number(request.headers.get("content-length") ?? 0) > 20000) return json({ error: "Question too large." }, 413);
+      const raw = await request.text();
+      if (raw.length > 20000) return json({ error: "Question too large." }, 413);
+      const payload: unknown = JSON.parse(raw);
+      if (typeof payload !== "object" || payload === null || !("question" in payload) || !("key" in payload)
+        || typeof payload.question !== "string" || !isUuid(payload.key)) return json({ error: "Invalid question." }, 400);
+      response = await call(`/collections/${collection}/questions`, { method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": payload.key }, body: JSON.stringify({ question: payload.question }) });
+    } else if (run) {
+      response = await call(`/collections/${collection}/questions/${run}`);
+    } else {
+      const [allowance, index] = await Promise.all([call("/me/question-allowance"), call(`/collections/${collection}/index`)]);
+      if (!allowance.ok || !index.ok) return json({ error: "Cannot load question availability." }, !allowance.ok ? allowance.status : index.status);
+      return json({ allowance: await allowance.json(), index: await index.json() });
+    }
+    if (!response.ok) {
+      const messages: Record<number, string> = { 401: "Sign in to continue.", 404: "Question or collection not found.",
+        409: "This submission key already belongs to a different question.", 422: "Use a question with letters or numbers, at most 4000 characters and 8000 UTF-8 bytes.",
+        429: "Daily question allowance reached. It resets at midnight India time." };
+      return json({ error: messages[response.status] ?? "The question service is unavailable." }, response.status);
+    }
+    return json(await response.json(), response.status);
+  } catch {
+    return json({ error: "Unable to reach the question service. You can retry the same submission safely." }, 503);
+  }
+}
+export function GET(request: Request) { return forward(request, false); }
+export function POST(request: Request) { return forward(request, true); }

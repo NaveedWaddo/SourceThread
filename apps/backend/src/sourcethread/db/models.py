@@ -74,8 +74,23 @@ class QuestionRun(Base):
     __table_args__ = (
         UniqueConstraint("owner_id", "idempotency_key", name="uq_question_runs_request"),
         Index("ix_question_runs_owner_day", "owner_id", "quota_day"),
+        Index(
+            "ix_question_runs_pending",
+            "created_at",
+            "id",
+            postgresql_where=text("status IN ('queued','running')"),
+        ),
         CheckConstraint("length(btrim(question)) BETWEEN 1 AND 4000", name="ck_question_runs_text"),
-        CheckConstraint("status = 'accepted'", name="ck_question_runs_status"),
+        CheckConstraint(
+            "status IN ('accepted','queued','running','completed','failed')",
+            name="ck_question_runs_status",
+        ),
+        CheckConstraint(
+            "attempts >= 0 AND ((status='running' AND lease_id IS NOT NULL "
+            "AND lease_until IS NOT NULL) OR (status<>'running' "
+            "AND lease_id IS NULL AND lease_until IS NULL))",
+            name="ck_question_runs_lease",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
@@ -86,6 +101,14 @@ class QuestionRun(Base):
     quota_day: Mapped[date]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(24), server_default="accepted")
+    phase: Mapped[str] = mapped_column(String(24), server_default="queued")
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    lease_id: Mapped[UUID | None]
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure: Mapped[str | None] = mapped_column(String(200))
+    execution: Mapped[dict[str, object]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    answer: Mapped[dict[str, object] | None] = mapped_column(JSONB)
 
 
 class Source(Base):

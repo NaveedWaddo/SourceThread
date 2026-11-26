@@ -5,6 +5,7 @@ import { signOut } from "@/app/auth/actions";
 import { SubmitButton } from "./submit-button";
 import { SourceUpload } from "./source-upload";
 import { PassageSearch } from "./passage-search";
+import { Questions } from "./questions";
 import { listSources, sourceStatus } from "@/lib/sources";
 
 export const dynamic = "force-dynamic";
@@ -91,6 +92,7 @@ async function Detail({ session, id, before }: { session: Access; id: string; be
     <Link className={link} href="/collections">Back to collections</Link>
     <h2 className="mt-6 break-words font-serif text-3xl">{result.data.name}</h2>
     <NameForm subject={session.subject} collection={result.data} />
+    <Questions key={session.subject + id + (sources.ok ? sources.data.items.map(s => s.id + s.status + s.indexed_at).join() : "")} subject={session.subject} collection={id} />
     <PassageSearch key={session.subject + id + (sources.ok ? sources.data.items.map(s => s.id + s.status + s.indexed_at).join() : "")} subject={session.subject} collection={id} />
     <section className={panel} aria-labelledby="sources-heading">
       <h2 id="sources-heading" className="mb-5 font-serif text-2xl">Sources</h2>
