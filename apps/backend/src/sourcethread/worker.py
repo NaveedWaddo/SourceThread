@@ -15,6 +15,7 @@ from sqlalchemy import create_engine, delete, insert, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 
+from sourcethread.answers.evidence import INVALIDATE_ANSWERS
 from sourcethread.core.config import load_settings
 from sourcethread.db.models import SourcePassage
 from sourcethread.db.runtime import CONNECT_ARGS
@@ -134,6 +135,9 @@ def finish(
             ],
         )
         db.execute(INVALIDATE, {"collection_id": row.collection_id})
+        db.execute(
+            INVALIDATE_ANSWERS, {"collection_id": row.collection_id, "source_id": claim.source_id}
+        )
         return True
 
 

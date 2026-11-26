@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
+from sourcethread.answers.evidence import INVALIDATE_ANSWERS
 from sourcethread.api.accounts import Owner, Session
 from sourcethread.db.models import Collection, Source
 from sourcethread.indexing.queue import CLEAR_ACTIVE, INVALIDATE, PURGE
@@ -283,5 +284,6 @@ async def remove_source(
     await session.execute(INVALIDATE, parameters)
     await session.execute(PURGE, parameters)
     await session.execute(CLEAR_ACTIVE, parameters)
+    await session.execute(INVALIDATE_ANSWERS, parameters | {"source_id": source_id})
     await session.delete(source)
     return Response(status_code=204)

@@ -1,0 +1,55 @@
+/** Browser-safe response contracts. Private bearer tokens stay in the server route. */
+export type Part = { text: string; citations: string[] };
+export type Citation = { label: string; passage_id: string; filename: string; body: string;
+  page_number: number | null; citation_url: string | null; start_line: number; end_line: number };
+export type Run = { id: string; collection_id: string; question: string; status: string; phase: string;
+  failure: string | null; model: string | null;
+  answer: { outcome: "answered" | "insufficient_evidence"; parts: Part[] } | null; citations: Citation[] };
+export type Summary = { allowance: { remaining: number; limit: number; resets_at: string };
+  index: { status: string } };
+export type Pending = { key: string; question: string; runId?: string };
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+export function isRun(value: unknown): value is Run {
+  if (!record(value) || !isUuid(value.id) || !isUuid(value.collection_id)
+    || typeof value.question !== "string" || typeof value.phase !== "string"
+    || typeof value.status !== "string" || !["accepted", "queued", "running", "completed", "failed"].includes(value.status)
+    || !(value.failure === null || typeof value.failure === "string")
+    || !(value.model === null || typeof value.model === "string") || !Array.isArray(value.citations)) return false;
+  if (!value.citations.every(c => record(c) && typeof c.label === "string" && isUuid(c.passage_id)
+    && typeof c.filename === "string" && typeof c.body === "string"
+    && (c.page_number === null || (Number.isInteger(c.page_number) && Number(c.page_number) > 0))
+    && (c.citation_url === null || typeof c.citation_url === "string")
+    && Number.isInteger(c.start_line) && Number(c.start_line) > 0
+    && Number.isInteger(c.end_line) && Number(c.end_line) >= Number(c.start_line))) return false;
+  if (value.answer === null) return value.status !== "completed";
+  if (value.status !== "completed") return false;
+  if (!record(value.answer) || !["answered", "insufficient_evidence"].includes(String(value.answer.outcome))
+    || !Array.isArray(value.answer.parts)) return false;
+  const labels = new Set(value.citations.map(c => c.label));
+  return (value.answer.outcome === "answered" ? value.answer.parts.length > 0 : value.answer.parts.length === 0)
+    && value.answer.parts.every(p => record(p) && typeof p.text === "string" && Array.isArray(p.citations)
+      && p.citations.length > 0 && p.citations.every(id => typeof id === "string" && labels.has(id)));
+}
+export function isSummary(value: unknown): value is Summary {
+  return record(value) && record(value.allowance) && record(value.index)
+    && Number.isInteger(value.allowance.remaining) && Number(value.allowance.remaining) >= 0
+    && Number.isInteger(value.allowance.limit) && Number(value.allowance.limit) > 0
+    && typeof value.allowance.resets_at === "string" && Number.isFinite(Date.parse(value.allowance.resets_at))
+    && typeof value.index.status === "string";
+}
+export function pendingFrom(value: string | null): Pending | null {
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (record(parsed) && isUuid(parsed.key) && typeof parsed.question === "string"
+      && parsed.question.length <= 4000 && (parsed.runId === undefined || isUuid(parsed.runId))) return parsed as Pending;
+  } catch { /* An invalid stored draft cannot be submitted automatically. */ }
+  return null;
+}
+export function active(status: string) { return status === "queued" || status === "running"; }

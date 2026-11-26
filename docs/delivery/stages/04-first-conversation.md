@@ -6,15 +6,15 @@
 | S4-02 | Run authorized hybrid retrieval and an initial model through LangGraph | In progress — provider and indexing foundations implemented |
 | S4-02a | Model catalog, Azure/Bedrock adapters and credential configuration | Done — merged in PR #15 |
 | S4-02b | Azure embeddings, Chroma and BM25 source indexing | Done — checks passed; owner authorized integration into main |
-| S4-02c | Authorized hybrid retrieval with rank fusion | Review — implemented; local checks and real Azure retrieval passed |
-| S4-02d | Worker/LangGraph execution and saved cited answers | Planned |
-| S4-03 | Submit questions and stream cited answers in the UI | Planned |
+| S4-02c | Authorized hybrid retrieval with rank fusion | Done — merged in PR #17 |
+| S4-02d | Worker/LangGraph execution and saved cited answers | Review — implemented with checks; development database migrated |
+| S4-03 | Submit questions and display cited answers in the UI | Review — polling implemented; manual UI review pending; SSE deferred |
 | S4-04 | Reopen conversations and ask follow-up questions | Planned |
 | S4-05 | Verify evidence integrity and execution failure recovery | Planned |
 
 S4-01 implements question admission, stored runs and allowance inspection in the backend. The owner selected five accepted questions per day, resetting at midnight India time. `DAILY_QUESTION_LIMIT` changes the limit. A request key belongs to an account and is bound to the submitted question and collection. Replays return the same run even after the allowance is exhausted or a new day begins.
 
-The API records `accepted` runs. Graph execution and the question UI follow in S4-02 and S4-03. [ADR-005](../../decisions/0005-question-admission.md) records the transaction and reset policy.
+S4-01 recorded `accepted` runs. S4-02d queues new submissions for execution; historical accepted runs stay unscheduled. [ADR-005](../../decisions/0005-question-admission.md) records the transaction and reset policy.
 
 On 18 November 2026 the owner chose hybrid retrieval for S4-02. Subsequent planning selected Azure GPT-5.4 mini/nano (2026-03-17), text-embedding-3-large (1), and AWS Nova Micro/Lite in Sydney, with Chroma/BM25 retrieval to follow. The owner reported cloud verification and approved implementation of S4-02a only. GCP is deferred. Live application-call budget remains undecided.
 
@@ -30,4 +30,38 @@ On 24 November 2026, the owner authorized real Azure development calls, deferred
 
 Verification: all 78 backend tests, Ruff lint/format and strict typing passed. Focused disposable PostgreSQL/Chroma checks passed rank fusion, citation reads, foreign-owner rejection, incompatible profiles and stale-generation rejection, alongside the existing indexing contracts. With owner-approved synthetic data, one real Azure indexing batch and three query embedding requests succeeded: keyword ranked `authentication.txt` first; paraphrase ranked `cache.txt` first; an unrelated question still produced neighbours, confirming that retrieval rankings cannot establish sufficient evidence. Query token counts were 10, 13 and 10; these exclude indexing usage and are not a cost estimate. Test database and vector collections were removed. No generation calls, browser checks or benchmarks ran. The local ignored Azure URL was corrected from the project endpoint to the resource inference endpoint. Changes remain unstaged/uncommitted for review.
 
-Next: S4-02d worker/LangGraph execution and saved cited answers, including explicit insufficient-evidence handling and revalidation before model transmission and answer delivery. Confirm the owner's exact generation deployment: the catalog still records `gpt-5.4-mini`, whereas the owner mentioned “GPT-4 mini.”
+S4-02c subsequently merged through PR #17. On 25 November local main was fast-forwarded to `2bfb31f`, then `feat/cited-answers` was created from it. The owner confirmed catalog `gpt-5.4-mini`, polling first (SSE later), and invalidation of answers when their source is deleted/refreshed.
+
+S4-02d and initial S4-03 implement migration `0011_answer_execution`, leased question jobs, a retrieve → generate → finalize LangGraph workflow, PostgreSQL checkpoints, bounded generation, saved cited paragraphs/insufficient-evidence outcomes, usage metadata and source invalidation. The collection page adds submission, allowance/index readiness, status polling, safe same-key replay and expandable citation passages. Latest-run restoration uses account/collection-scoped session storage; history and conversational context remain S4-04. [ADR-006](../../decisions/0006-cited-answer-execution.md) records recovery and source-retention choices.
+
+Verification: backend Ruff/strict typing and 85 tests passed; frontend lint/types, 27 tests and production build passed. Focused disposable database checks cover migration/schema agreement, authorization, idempotency, source refresh/delete, checkpoint privacy, invalid citations, lease fencing and resuming saved generation results without another model call. A bounded real Azure check used one indexing batch, two query embeddings and two `gpt-5.4-mini` generations: the cache-expiration answer cited the supplied passage; an unrelated geography question returned insufficient evidence. These observations are not a benchmark. Development data/schema were not migrated. Manual UI review is pending; no browser checks or CI were added. Changes remain unstaged/uncommitted for owner review.
+
+Next: owner startup/UI review, then S4-04 saved conversation history and explicit follow-up context; SSE remains deferred. Broader evidence/recovery scenarios remain S4-05.
+
+On 26 November the owner authorized development migration and Git publication. The local development database was upgraded from `0010_hybrid_indexing` to `0011_answer_execution`; LangGraph's `graph` tables were initialized. Alembic reports head with no pending schema differences. Account, collection, source and question counts were unchanged. No generation worker or paid calls were started. This increment is being committed and published on `feat/cited-answers` for a draft PR; manual UI review remains pending before merge.
+
+Review/commit scope for this increment (paths are relative to the repository root; review new files as well as `git diff`):
+
+```text
+apps/backend/pyproject.toml
+apps/backend/uv.lock
+apps/backend/migrations/versions/0011_answer_execution.py
+apps/backend/scripts/check_answers.py
+apps/backend/scripts/check_database.py
+apps/backend/src/sourcethread/answers/
+apps/backend/src/sourcethread/api/questions.py
+apps/backend/src/sourcethread/api/sources.py
+apps/backend/src/sourcethread/db/models.py
+apps/backend/src/sourcethread/worker.py
+apps/backend/tests/test_answers.py
+apps/web/src/app/api/v1/questions/route.ts
+apps/web/src/app/collections/page.tsx
+apps/web/src/app/collections/questions.tsx
+apps/web/src/lib/questions.ts
+apps/web/tests/questions.test.ts
+docs/decisions/0006-cited-answer-execution.md
+docs/delivery/stages/04-first-conversation.md
+docs/development/local-development.md
+```
+
+Suggested commit: `feat(answers): generate cited answers with LangGraph and polling`. After owner review/commit, recommend pushing `feat/cited-answers` and opening a PR to `main`; merge after resolving review/manual UI findings. No publication is authorized by implementation approval alone.

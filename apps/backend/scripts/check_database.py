@@ -18,6 +18,7 @@ from time import monotonic
 from unittest.mock import patch
 from uuid import uuid4
 
+from check_answers import check_answers
 from check_indexing import check_indexing
 from check_question_admission import check_questions
 from check_retrieval_live import check_retrieval_live
@@ -348,6 +349,8 @@ def verify(
     questions_only: bool = False,
     indexing_only: bool = False,
     live_retrieval: bool = False,
+    answers_only: bool = False,
+    live_answers: bool = False,
 ) -> None:
     env = {
         **os.environ,
@@ -362,6 +365,14 @@ def verify(
     logger.addHandler(handler)
     app = create_app(settings, request_logger=logger)
     with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
+        if answers_only or live_answers:
+            print("[database] Answer execution in a disposable database", flush=True)
+            migration(["upgrade", "head"], env)
+            migration(["check"], env)
+            migration(["downgrade", "0010_hybrid_indexing"], env)
+            migration(["upgrade", "head"], env)
+            check_answers(client, target, live=live_answers)
+            return
         if live_retrieval:
             print(
                 "[database] Disposable sample: one indexing and three query embedding calls",
@@ -473,6 +484,16 @@ def verify(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--answers-only",
+        action="store_true",
+        help="Check answer execution with synthetic model results.",
+    )
+    parser.add_argument(
+        "--live-answers",
+        action="store_true",
+        help="BILLABLE: one indexing batch, two queries and two Azure answers.",
+    )
+    parser.add_argument(
         "--live-retrieval",
         action="store_true",
         help="BILLABLE: index three sample passages and run three real Azure queries.",
@@ -518,6 +539,8 @@ def main() -> int:
             questions_only=args.questions_only,
             indexing_only=args.indexing_only,
             live_retrieval=args.live_retrieval,
+            answers_only=args.answers_only,
+            live_answers=args.live_answers,
         )
     except AssertionError as error:
         frame = traceback.extract_tb(error.__traceback__)[-1]
@@ -545,6 +568,8 @@ def main() -> int:
                     with admin.connect().execution_options(
                         isolation_level="AUTOCOMMIT"
                     ) as connection:
+                        # Dropping this invocation's database can outlast a normal query under IO.
+                        connection.execute(text("SET statement_timeout=10000"))
                         connection.execute(text(f'DROP DATABASE "{name}"'))
                     print("[database] Removed this run's disposable database.", flush=True)
             except Exception:

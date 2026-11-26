@@ -1,0 +1,256 @@
+"""Focused answer execution checks in check_database's disposable database."""
+
+import asyncio
+import json
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+from check_indexing import SyntheticEmbeddings
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from sourcethread.ai.catalog import load_catalog
+from sourcethread.ai.contracts import GenerationRequest, GenerationResult, Usage
+from sourcethread.ai.runtime import ModelRuntime
+from sourcethread.ai.settings import load_model_settings
+from sourcethread.answers import jobs
+from sourcethread.answers.__main__ import process_one
+from sourcethread.answers.checkpoints import checkpoints
+from sourcethread.answers.workflow import execute
+from sourcethread.db.runtime import CONNECT_ARGS
+from sourcethread.indexing.config import IndexSettings, Profile, profile
+from sourcethread.indexing.vectors import ChromaStore
+from sourcethread.indexing.worker import process_one as index_one
+from sourcethread.retrieval.contracts import Snapshot
+from sourcethread.retrieval.dense import ChromaSearch
+from sourcethread.retrieval.repository import EvidenceRepository
+from sourcethread.retrieval.service import Retriever
+from sourcethread.worker import process_one as ingest
+
+DOCUMENT = "Cache entries expire after sixty seconds. PostgreSQL is the authoritative store."
+
+
+class SyntheticGeneration:
+    def __init__(self) -> None:
+        self.calls = 0
+        self.output = (
+            '{"outcome":"answered","parts":[{"text":"Sixty seconds.","citations":["S1"]}]}'
+        )
+
+    async def generate(
+        self, request: GenerationRequest, *, model_id: str | None = None
+    ) -> GenerationResult:
+        self.calls += 1
+        assert DOCUMENT in request.messages[0].text
+        assert model_id == "azure-gpt-54-mini"
+        return self.result()
+
+    def result(self) -> GenerationResult:
+        return GenerationResult(
+            catalog_id="azure-gpt-54-mini",
+            provider="azure_openai",
+            target="gpt-5.4-mini",
+            configured_version="2026-03-17",
+            text=self.output,
+            outcome="completed",
+            usage=Usage(input_tokens=10, output_tokens=10),
+            duration_ms=0,
+        )
+
+
+def check_answers(client: TestClient, engine: Engine, *, live: bool) -> None:
+    def account() -> dict[str, str]:
+        credentials = {"username": uuid4().hex, "password": uuid4().hex}
+        assert client.post("/api/v1/auth/register", json=credentials).status_code == 201
+        login = client.post("/api/v1/auth/login", json=credentials)
+        assert login.status_code == 200
+        return {"Authorization": "Bearer " + login.json()["token"]}
+
+    owner, other = account(), account()
+    created = client.post("/api/v1/collections", headers=owner, json={"name": "Answer check"})
+    assert created.status_code == 201
+    collection = UUID(created.json()["id"])
+    root = f"/api/v1/collections/{collection}"
+    url = "https://example.org/answer-check"
+    source = client.post(root + "/sources/web", headers=owner, json={"url": url})
+    assert source.status_code == 201
+    source_path = root + "/sources/" + source.json()["id"]
+    with patch("sourcethread.worker.read_document", return_value=([DOCUMENT], url)):
+        assert ingest(engine)
+
+    def submit(question: str = "When do cache entries expire?") -> str:
+        key = str(uuid4())
+        response = client.post(
+            root + "/questions",
+            headers=owner | {"Idempotency-Key": key},
+            json={"question": question},
+        )
+        assert response.status_code == 201
+        run = response.json()["run"]
+        assert run["status"] == "queued"
+        replay = client.post(
+            root + "/questions",
+            headers=owner | {"Idempotency-Key": key},
+            json={"question": question},
+        )
+        assert replay.status_code == 200 and replay.json()["run"]["id"] == run["id"]
+        return str(run["id"])
+
+    def read(run_id: str) -> dict[str, object]:
+        response = client.get(root + "/questions/" + run_id, headers=owner)
+        assert response.status_code == 200
+        value: dict[str, object] = response.json()
+        return value
+
+    async def run() -> None:
+        store = await ChromaStore.connect(IndexSettings().chroma_port)
+        async_engine = create_async_engine(
+            engine.url, connect_args=CONNECT_ARGS, hide_parameters=True
+        )
+        catalog, settings = load_catalog(), load_model_settings()
+        config = profile(catalog, settings) if live else Profile("synthetic", 2, "a" * 64)
+        fake = SyntheticGeneration()
+
+        async def prepare(snapshot: Snapshot) -> ChromaSearch:
+            return await ChromaSearch.prepare(store, snapshot)
+
+        try:
+            async with (
+                ModelRuntime(settings, catalog) as runtime,
+                checkpoints(engine.url.render_as_string(hide_password=False), setup=True) as saver,
+            ):
+                embeddings = runtime if live else SyntheticEmbeddings()
+                generator = runtime if live else fake
+                assert await index_one(engine, store, embeddings, config, 10)
+                retriever = Retriever(
+                    EvidenceRepository(async_engine, 10), embeddings, config, prepare
+                )
+                first = submit()
+                assert await process_one(async_engine, retriever, generator, saver)
+                result = read(first)
+                assert result["status"] == "completed", result.get("failure")
+                assert (
+                    isinstance(result["answer"], dict) and result["answer"]["outcome"] == "answered"
+                )
+                citations = result["citations"]
+                assert isinstance(citations, list) and citations[0]["body"] == DOCUMENT
+                assert client.get(root + "/questions/" + first, headers=other).status_code == 404
+                assert not await process_one(async_engine, retriever, generator, saver)
+                if live:
+                    print("[live-answers] Grounded answer: " + json.dumps(result["answer"]))
+                    print("[live-answers] Usage: " + json.dumps(result["usage"]))
+                    unrelated = submit("What is the capital city of France?")
+                    assert await process_one(async_engine, retriever, generator, saver)
+                    answer = read(unrelated)["answer"]
+                    assert isinstance(answer, dict) and answer["outcome"] == "insufficient_evidence"
+                    print("[live-answers] Unrelated question returned insufficient evidence.")
+                    return
+
+                # Successful refresh invalidates a saved answer, even before reindexing.
+                assert client.post(source_path + "/refresh", headers=owner).status_code == 200
+                with patch("sourcethread.worker.read_document", return_value=([DOCUMENT], url)):
+                    assert ingest(engine)
+                assert read(first)["status"] == "failed" and read(first)["answer"] is None
+                assert await index_one(engine, store, embeddings, config, 10)
+
+                interrupted = submit()
+                job = await jobs.claim(async_engine)
+                assert job is not None and str(job.id) == interrupted
+                assert await jobs.claim(async_engine) is None
+                job.execution.generation_started = True
+                await jobs.save(async_engine, job, "generating")
+                with engine.begin() as db:
+                    db.execute(
+                        text("UPDATE app.question_runs SET lease_until=now() WHERE id=:id"),
+                        {"id": job.id},
+                    )
+                assert await jobs.claim(async_engine) is None
+                assert read(interrupted)["status"] == "failed" and fake.calls == 1
+                try:
+                    await jobs.save(async_engine, job, "generating")
+                    raise AssertionError("Stale lease published")
+                except jobs.LostLease:
+                    pass
+
+                recovered = submit()
+                job = await jobs.claim(async_engine)
+                assert job is not None and str(job.id) == recovered
+                # Simulate process loss after the result journal commits but before publication.
+                original = jobs.save
+
+                async def crash_after_result(
+                    engine_arg: object, saved: jobs.Job, phase: str
+                ) -> None:
+                    await original(async_engine, saved, phase)
+                    if phase == "validating":
+                        raise RuntimeError("simulated process loss")
+
+                with patch(
+                    "sourcethread.answers.workflow.jobs.save", side_effect=crash_after_result
+                ):
+                    try:
+                        await execute(async_engine, job, retriever, fake, saver)
+                        raise AssertionError("Expected interruption")
+                    except ValueError:
+                        pass
+                calls = fake.calls
+                with engine.begin() as db:
+                    db.execute(
+                        text("UPDATE app.question_runs SET lease_until=now() WHERE id=:id"),
+                        {"id": job.id},
+                    )
+                assert await process_one(async_engine, retriever, fake, saver)
+                assert read(recovered)["status"] == "completed" and fake.calls == calls
+
+                bad = submit()
+                fake.output = (
+                    '{"outcome":"answered","parts":'
+                    '[{"text":"private invalid output","citations":["S99"]}]}'
+                )
+                assert await process_one(async_engine, retriever, fake, saver)
+                assert read(bad)["status"] == "failed" and read(bad)["answer"] is None
+                # Checkpoint payloads contain only IDs/stages and safe errors, no private text.
+                async for checkpoint in saver.alist(None):
+                    serialized = repr(checkpoint)
+                    assert DOCUMENT not in serialized and "private invalid output" not in serialized
+                deleted_during_generation = submit()
+                original_generate = fake.generate
+
+                async def delete_during_generation(
+                    request: GenerationRequest, *, model_id: str | None = None
+                ) -> GenerationResult:
+                    result = await original_generate(request, model_id=model_id)
+                    assert client.delete(source_path, headers=owner).status_code == 204
+                    return result
+
+                with patch.object(fake, "generate", side_effect=delete_during_generation):
+                    assert await process_one(async_engine, retriever, fake, saver)
+                assert read(deleted_during_generation)["status"] == "failed"
+                assert read(deleted_during_generation)["answer"] is None
+                assert read(recovered)["answer"] is None and read(recovered)["status"] == "failed"
+                with engine.connect() as db:
+                    assert (
+                        db.scalar(
+                            text(
+                                "SELECT count(*) FROM app.question_runs WHERE execution ? 'result'"
+                            )
+                        )
+                        == 0
+                    )
+                print(
+                    "[answers] Ownership, replay, checkpoints, refresh/delete, "
+                    "invalid citations, leases and recovery passed."
+                )
+        finally:
+            try:
+                with engine.connect() as db:
+                    generations = list(db.scalars(text("SELECT id FROM app.index_generations")))
+                for generation in generations:
+                    await store.delete(generation)
+            finally:
+                await async_engine.dispose()
+
+    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+        runner.run(run())

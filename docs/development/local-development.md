@@ -324,17 +324,17 @@ uv run --project apps/backend --locked python -m sourcethread.ai
 & "$env:LOCALAPPDATA\SourceThread\tools\uv-0.13.7\uv.exe" run --project apps/backend --locked python -m sourcethread.ai
 ```
 
-`configured` means local settings are valid, not that inference succeeded. The backend check script includes offline provider tests. Live application verification awaits an agreed spending budget.
+`configured` means local settings are valid, not that inference succeeded. The backend check script includes offline provider tests. The owner has approved bounded real development calls while monitoring Azure costs; a monetary cap is deferred.
 
 Model entries live in `apps/backend/src/sourcethread/ai/models.json`. Add a new entry, verify adapter compatibility, then switch the default; retain old entries for rollback. Azure targets are deployment names; Bedrock targets are model/inference-profile IDs. Configured Azure versions document the deployment and do not control its remote auto-upgrade policy. Embedding model/dimension changes require a new index generation.
 
-Future workers call `ModelRuntime.generate()` or `embed()` inside an async context manager. These are billable operations; question submission does not invoke them yet. Results distinguish completion, truncation and blocking. SDK retries/fallback are disabled. Bedrock runs off the event loop, but cancelling its await cannot cancel an already-sent request. Await outstanding work before closing the runtime. SDK timeouts are network-wait limits, not workflow deadlines.
+Workers call `ModelRuntime.generate()` or `embed()` inside an async context manager. These are billable operations; question submission queues execution by the separate answer worker below. Results distinguish completion, truncation and blocking. SDK retries/fallback are disabled. Bedrock runs off the event loop, but cancelling its await cannot cancel an already-sent request. Await outstanding work before closing the runtime. SDK timeouts are network-wait limits, not workflow deadlines.
 
 References: [Azure v1 endpoints](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle), [Bedrock Converse](https://docs.aws.amazon.com/boto3/latest/reference/services/bedrock-runtime/client/converse.html).
 
 ## 8. Hybrid source indexing (S4-02b)
 
-Extraction and retrieval indexing are separate jobs. The existing ingestion worker saves passages and queues their collection for indexing. Existing sources need an explicit backfill. The search UI still uses PostgreSQL keyword search; S4-02c adds internal hybrid retrieval and an operator command. Accepted questions do not execute models until S4-02d.
+Extraction and retrieval indexing are separate jobs. The existing ingestion worker saves passages and queues their collection for indexing. Existing sources need an explicit backfill. The search UI uses PostgreSQL keyword search; the answer worker uses hybrid retrieval. Historical `accepted` questions remain unscheduled; new questions are queued.
 
 From the repository root, synchronize dependencies, start local storage, and migrate before starting the API or ingestion worker:
 
@@ -398,7 +398,43 @@ uv run --project apps/backend --locked python apps/backend/scripts/check_databas
 
 On 24 November the owner approved real development calls while monitoring Azure costs, with a monetary cap deferred. Requests remain bounded and SDK retries disabled. Normal `check.py` tests never invoke live providers. For this adapter, use `https://<resource>.services.ai.azure.com/openai/v1/`, not the Foundry `/api/projects/<project>` URL.
 
-## 9. Review and commit
+## 9. Cited answers and polling (S4-02d / initial S4-03)
+
+From the repository root, with PostgreSQL/Chroma running, stop old application/worker processes before updating. These commands use the existing local uv installation; replace `& $uv` with `uv` if it is on your PATH:
+
+```powershell
+$uv = "$env:LOCALAPPDATA\SourceThread\tools\uv-0.13.7\uv.exe"
+& $uv sync --project apps/backend --locked
+& $uv run --project apps/backend --locked alembic -c apps/backend/alembic.ini upgrade head
+& $uv run --project apps/backend --locked python -m sourcethread.answers setup
+```
+
+The migration adds execution fields to question records. `answers setup` initializes LangGraph-owned tables in the separate `graph` schema; it is safe to repeat and makes no model calls. Neither command generates answers. Do not downgrade after creating execution records; the downgrade deliberately refuses to discard them.
+
+Start the frontend/API as described earlier. Keep ingestion and indexing workers running while adding sources. In an additional terminal, start answer processing:
+
+```powershell
+$uv = "$env:LOCALAPPDATA\SourceThread\tools\uv-0.13.7\uv.exe"
+& $uv run --project apps/backend --locked python -m sourcethread.answers work --allow-paid-generation
+```
+
+This continuously processes queued questions and **makes paid query-embedding and generation requests**. Add `--once` to attempt at most one queued/expired run, or press Ctrl+C to stop. Stopping does not remove queued work. Configure Azure as in section 7; the catalog currently selects `gpt-5.4-mini`. The API/frontend alone do not run the graph. If status stays “Waiting for processing”, verify the answer worker is running; if indexing is incomplete, run the indexing worker first.
+
+Open a collection, wait for its index to be ready, then reload and use **Ask your sources**. Each accepted question uses one of five daily uses, resetting at midnight India time; failed executions still count. The browser polls active runs, saves the request key before sending, and can retry an uncertain submission without counting twice. Reloading the same tab restores its latest run. SSE, full history and context-aware follow-ups are not implemented yet.
+
+Answers have expandable source passages. Successful refresh/deletion invalidates affected saved answers; failed refresh keeps the previous usable version. Interrupted generation with an unknown result is not automatically repeated. A saved model result can resume validation after lease expiry without another generation call. Initial bounds are six passages/8,000 evidence characters, 2,048 output tokens and a four-minute workflow deadline; model/network timeout is separately configured by `AI_TIMEOUT_SECONDS`.
+
+Focused optional verification uses disposable storage and removes test data:
+
+```powershell
+& $uv run --project apps/backend --locked python apps/backend/scripts/check_database.py --answers-only
+# BILLABLE: one indexing batch, two query embeddings and two real generations:
+& $uv run --project apps/backend --locked python apps/backend/scripts/check_database.py --live-answers
+```
+
+Owner manual checklist (pending): ask an answerable question; inspect its citation; reload during processing; ask an unrelated question; delete/refresh a used source and verify the answer is invalidated after reload. Lint, API tests and builds do not verify visual behavior.
+
+## 10. Review and commit
 
 For future tasks, leave changes unstaged and uncommitted until the owner reviews and explicitly authorizes committing. Inspect tracked edits with `git diff`; new files need opening individually or reviewing in the editor's Source Control view because ordinary `git diff` does not show their contents.
 
