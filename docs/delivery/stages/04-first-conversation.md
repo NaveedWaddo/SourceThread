@@ -3,13 +3,13 @@
 | Task | Outcome | Status |
 | --- | --- | --- |
 | S4-01 | Accept private questions with consistent daily allowance and retries | Done — merged in PR #14 |
-| S4-02 | Run authorized hybrid retrieval and an initial model through LangGraph | In progress — provider and indexing foundations implemented |
+| S4-02 | Run authorized hybrid retrieval and an initial model through LangGraph | Done — merged through PR #18 |
 | S4-02a | Model catalog, Azure/Bedrock adapters and credential configuration | Done — merged in PR #15 |
 | S4-02b | Azure embeddings, Chroma and BM25 source indexing | Done — checks passed; owner authorized integration into main |
 | S4-02c | Authorized hybrid retrieval with rank fusion | Done — merged in PR #17 |
-| S4-02d | Worker/LangGraph execution and saved cited answers | Review — implemented with checks; development database migrated |
-| S4-03 | Submit questions and display cited answers in the UI | Review — polling implemented; manual UI review pending; SSE deferred |
-| S4-04 | Reopen conversations and ask follow-up questions | Planned |
+| S4-02d | Worker/LangGraph execution and saved cited answers | Done — merged in PR #18 |
+| S4-03 | Submit questions and display cited answers in the UI | Merged in PR #18 — manual UI review not reported; SSE deferred |
+| S4-04 | Reopen conversations and ask follow-up questions | Review — implemented, script-verified; uncommitted |
 | S4-05 | Verify evidence integrity and execution failure recovery | Planned |
 
 S4-01 implements question admission, stored runs and allowance inspection in the backend. The owner selected five accepted questions per day, resetting at midnight India time. `DAILY_QUESTION_LIMIT` changes the limit. A request key belongs to an account and is bound to the submitted question and collection. Replays return the same run even after the allowance is exhausted or a new day begins.
@@ -65,3 +65,33 @@ docs/development/local-development.md
 ```
 
 Suggested commit: `feat(answers): generate cited answers with LangGraph and polling`. After owner review/commit, recommend pushing `feat/cited-answers` and opening a PR to `main`; merge after resolving review/manual UI findings. No publication is authorized by implementation approval alone.
+
+### S4-04 — Saved conversations and follow-ups
+
+On 26 November, PR #18 was observed merged at `55cbb6e`; local main was fast-forwarded and `feat/conversation-history` created. Migration `0012_conversations` preserves existing questions as individual conversations. New first turns create their conversation atomically with admission. Owner-scoped, cursor-paginated history/list APIs and the UI support reopening, new conversations, older turns and polling. Follow-ups retain up to three prior completed run IDs, freshly validate usable answers and pass bounded context to retrieval/generation. One active turn per conversation prevents ambiguous concurrent continuations. Invalidated answers are omitted from context. ADR-006 records bounds and the deterministic-context tradeoff.
+
+Checks: backend Ruff/strict typing and 89 tests; frontend lint/types, 29 tests and production build passed. Disposable DB checks passed legacy backfill, schema agreement, guarded downgrade, ownership, pagination, idempotency, quota/concurrent admission, cross-conversation context exclusion and invalidation. Existing answer recovery/citation checks passed. A synthetic real Azure run made one indexing batch, two query embeddings and two generations: the follow-up “What remains authoritative after they expire?” produced a cited PostgreSQL answer after the cache-expiration turn. This is a smoke check, not a benchmark. Test storage was removed; only the Chroma service started for verification was stopped. The development database remains at `0011`; apply `0012` before running updated code. Manual UI checks remain pending, with no browser automation or CI added.
+
+Changes remain unstaged/uncommitted. Suggested commit: `feat(conversations): persist history and ground follow-up answers`. Review these exact paths; then commit/push `feat/conversation-history` and open a PR to main after owner authorization. Merge after review. Next: S4-05 evidence integrity and recovery scenarios, with SSE still deferred.
+
+```text
+apps/backend/migrations/versions/0012_conversations.py
+apps/backend/scripts/check_answers.py
+apps/backend/scripts/check_conversations.py
+apps/backend/scripts/check_database.py
+apps/backend/src/sourcethread/answers/context.py
+apps/backend/src/sourcethread/answers/jobs.py
+apps/backend/src/sourcethread/answers/workflow.py
+apps/backend/src/sourcethread/api/questions.py
+apps/backend/src/sourcethread/db/models.py
+apps/backend/tests/test_conversation_context.py
+apps/web/src/app/api/v1/questions/route.ts
+apps/web/src/app/collections/questions.tsx
+apps/web/src/app/collections/run-answer.tsx
+apps/web/src/lib/questions.ts
+apps/web/tests/questions.test.ts
+docs/decisions/0006-cited-answer-execution.md
+docs/delivery/roadmap.md
+docs/delivery/stages/04-first-conversation.md
+docs/development/local-development.md
+```

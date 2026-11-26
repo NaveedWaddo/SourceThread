@@ -6,6 +6,7 @@ from sqlalchemy import (
     Computed,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     MetaData,
     String,
@@ -69,11 +70,41 @@ class Collection(Base):
     name: Mapped[str] = mapped_column(String(120))
 
 
+class Conversation(Base):
+    __tablename__ = "conversations"
+    __table_args__ = (
+        UniqueConstraint("id", "collection_id", "owner_id", name="uq_conversations_scope"),
+        Index("ix_conversations_collection_id", "collection_id", "id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("app.accounts.id"))
+    collection_id: Mapped[UUID] = mapped_column(ForeignKey("app.collections.id"))
+    title: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class QuestionRun(Base):
     __tablename__ = "question_runs"
     __table_args__ = (
         UniqueConstraint("owner_id", "idempotency_key", name="uq_question_runs_request"),
         Index("ix_question_runs_owner_day", "owner_id", "quota_day"),
+        ForeignKeyConstraint(
+            ["conversation_id", "collection_id", "owner_id"],
+            [
+                "app.conversations.id",
+                "app.conversations.collection_id",
+                "app.conversations.owner_id",
+            ],
+            name="fk_question_runs_conversation_scope",
+        ),
+        Index("ix_question_runs_conversation_id", "conversation_id", "id"),
+        Index(
+            "uq_question_runs_active_conversation",
+            "conversation_id",
+            unique=True,
+            postgresql_where=text("status IN ('queued','running')"),
+        ),
         Index(
             "ix_question_runs_pending",
             "created_at",
@@ -94,6 +125,7 @@ class QuestionRun(Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
+    conversation_id: Mapped[UUID]
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("app.accounts.id"))
     collection_id: Mapped[UUID] = mapped_column(ForeignKey("app.collections.id"))
     idempotency_key: Mapped[UUID]

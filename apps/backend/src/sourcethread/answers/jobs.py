@@ -15,6 +15,7 @@ from sourcethread.answers.contracts import WORKFLOW, Reference
 class Execution(BaseModel):
     workflow: str = WORKFLOW
     model: ModelEntry
+    context_run_ids: list[UUID] = Field(default_factory=list, max_length=3)
     retrieved: bool = False
     generation_id: UUID | None = None
     revision: int | None = None

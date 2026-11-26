@@ -60,7 +60,9 @@ class SyntheticGeneration:
         )
 
 
-def check_answers(client: TestClient, engine: Engine, *, live: bool) -> None:
+def check_answers(
+    client: TestClient, engine: Engine, *, live: bool, followups: bool = False
+) -> None:
     def account() -> dict[str, str]:
         credentials = {"username": uuid4().hex, "password": uuid4().hex}
         assert client.post("/api/v1/auth/register", json=credentials).status_code == 201
@@ -80,12 +82,14 @@ def check_answers(client: TestClient, engine: Engine, *, live: bool) -> None:
     with patch("sourcethread.worker.read_document", return_value=([DOCUMENT], url)):
         assert ingest(engine)
 
-    def submit(question: str = "When do cache entries expire?") -> str:
+    def submit(
+        question: str = "When do cache entries expire?", conversation_id: str | None = None
+    ) -> str:
         key = str(uuid4())
         response = client.post(
             root + "/questions",
             headers=owner | {"Idempotency-Key": key},
-            json={"question": question},
+            json={"question": question, "conversation_id": conversation_id},
         )
         assert response.status_code == 201
         run = response.json()["run"]
@@ -93,7 +97,7 @@ def check_answers(client: TestClient, engine: Engine, *, live: bool) -> None:
         replay = client.post(
             root + "/questions",
             headers=owner | {"Idempotency-Key": key},
-            json={"question": question},
+            json={"question": question, "conversation_id": conversation_id},
         )
         assert replay.status_code == 200 and replay.json()["run"]["id"] == run["id"]
         return str(run["id"])
@@ -141,6 +145,22 @@ def check_answers(client: TestClient, engine: Engine, *, live: bool) -> None:
                 if live:
                     print("[live-answers] Grounded answer: " + json.dumps(result["answer"]))
                     print("[live-answers] Usage: " + json.dumps(result["usage"]))
+                    if followups:
+                        followup = submit(
+                            "What remains authoritative after they expire?",
+                            str(result["conversation_id"]),
+                        )
+                        with engine.connect() as db:
+                            execution = db.scalar(
+                                text("SELECT execution FROM app.question_runs WHERE id=:id"),
+                                {"id": UUID(followup)},
+                            )
+                        assert execution["context_run_ids"] == [first]
+                        assert await process_one(async_engine, retriever, generator, saver)
+                        answer = read(followup)["answer"]
+                        assert isinstance(answer, dict) and answer["outcome"] == "answered"
+                        print("[live-conversations] Follow-up answer: " + json.dumps(answer))
+                        return
                     unrelated = submit("What is the capital city of France?")
                     assert await process_one(async_engine, retriever, generator, saver)
                     answer = read(unrelated)["answer"]

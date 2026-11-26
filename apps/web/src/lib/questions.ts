@@ -2,12 +2,24 @@
 export type Part = { text: string; citations: string[] };
 export type Citation = { label: string; passage_id: string; filename: string; body: string;
   page_number: number | null; citation_url: string | null; start_line: number; end_line: number };
-export type Run = { id: string; collection_id: string; question: string; status: string; phase: string;
+export type Run = { id: string; collection_id: string; conversation_id: string; question: string; status: string; phase: string;
   failure: string | null; model: string | null;
   answer: { outcome: "answered" | "insufficient_evidence"; parts: Part[] } | null; citations: Citation[] };
 export type Summary = { allowance: { remaining: number; limit: number; resets_at: string };
   index: { status: string } };
-export type Pending = { key: string; question: string; runId?: string };
+export type Pending = { key: string; question: string; runId?: string; conversation_id?: string | null };
+export type Conversation = { id: string; collection_id: string; title: string; created_at: string };
+export type Page<T> = { items: T[]; next_before: string | null };
+
+export function isConversationPage(value: unknown): value is Page<Conversation> {
+  return record(value) && (value.next_before === null || isUuid(value.next_before))
+    && Array.isArray(value.items) && value.items.every(c => record(c) && isUuid(c.id)
+      && isUuid(c.collection_id) && typeof c.title === "string" && typeof c.created_at === "string");
+}
+export function isHistory(value: unknown): value is Page<Run> {
+  return record(value) && (value.next_before === null || isUuid(value.next_before))
+    && Array.isArray(value.items) && value.items.every(isRun);
+}
 
 export function isUuid(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -16,7 +28,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 export function isRun(value: unknown): value is Run {
-  if (!record(value) || !isUuid(value.id) || !isUuid(value.collection_id)
+  if (!record(value) || !isUuid(value.id) || !isUuid(value.collection_id) || !isUuid(value.conversation_id)
     || typeof value.question !== "string" || typeof value.phase !== "string"
     || typeof value.status !== "string" || !["accepted", "queued", "running", "completed", "failed"].includes(value.status)
     || !(value.failure === null || typeof value.failure === "string")
@@ -48,7 +60,8 @@ export function pendingFrom(value: string | null): Pending | null {
   try {
     const parsed: unknown = JSON.parse(value);
     if (record(parsed) && isUuid(parsed.key) && typeof parsed.question === "string"
-      && parsed.question.length <= 4000 && (parsed.runId === undefined || isUuid(parsed.runId))) return parsed as Pending;
+      && parsed.question.length <= 4000 && (parsed.runId === undefined || isUuid(parsed.runId))
+      && (parsed.conversation_id === undefined || parsed.conversation_id === null || isUuid(parsed.conversation_id))) return parsed as Pending;
   } catch { /* An invalid stored draft cannot be submitted automatically. */ }
   return null;
 }

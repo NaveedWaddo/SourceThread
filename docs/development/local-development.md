@@ -420,7 +420,7 @@ $uv = "$env:LOCALAPPDATA\SourceThread\tools\uv-0.13.7\uv.exe"
 
 This continuously processes queued questions and **makes paid query-embedding and generation requests**. Add `--once` to attempt at most one queued/expired run, or press Ctrl+C to stop. Stopping does not remove queued work. Configure Azure as in section 7; the catalog currently selects `gpt-5.4-mini`. The API/frontend alone do not run the graph. If status stays “Waiting for processing”, verify the answer worker is running; if indexing is incomplete, run the indexing worker first.
 
-Open a collection, wait for its index to be ready, then reload and use **Ask your sources**. Each accepted question uses one of five daily uses, resetting at midnight India time; failed executions still count. The browser polls active runs, saves the request key before sending, and can retry an uncertain submission without counting twice. Reloading the same tab restores its latest run. SSE, full history and context-aware follow-ups are not implemented yet.
+Open a collection, wait for its index to be ready, then reload and use **Conversations with your sources**. Each accepted question uses one of five daily uses, resetting at midnight India time; failed executions still count. The browser polls active runs, saves the request key before sending, and can retry an uncertain submission without counting twice. Saved conversations and follow-ups are described below. SSE remains deferred.
 
 Answers have expandable source passages. Successful refresh/deletion invalidates affected saved answers; failed refresh keeps the previous usable version. Interrupted generation with an unknown result is not automatically repeated. A saved model result can resume validation after lease expiry without another generation call. Initial bounds are six passages/8,000 evidence characters, 2,048 output tokens and a four-minute workflow deadline; model/network timeout is separately configured by `AI_TIMEOUT_SECONDS`.
 
@@ -433,6 +433,20 @@ Focused optional verification uses disposable storage and removes test data:
 ```
 
 Owner manual checklist (pending): ask an answerable question; inspect its citation; reload during processing; ask an unrelated question; delete/refresh a used source and verify the answer is invalidated after reload. Lint, API tests and builds do not verify visual behavior.
+
+### Saved conversations and follow-ups (S4-04)
+
+Stop API/answer workers before upgrading to migration `0012_conversations`:
+
+```powershell
+& $uv run --project apps/backend --locked alembic -c apps/backend/alembic.ini upgrade head
+```
+
+No new service, model deployment or environment variable is required. Each existing question becomes a separate conversation without being executed again. New conversations are saved when their first question is accepted. Select a saved conversation to reopen its history; **Load older questions** pages through earlier turns. The last selection is remembered in the same browser tab, while history itself is stored in PostgreSQL and accessible after signing in elsewhere.
+
+Only one question can be queued/running per conversation. Follow-ups cost one daily use; reopening/paging history costs none. Up to three recent, still-valid completed answers provide context; fresh hybrid retrieval supplies the actual evidence for each new answer. Invalidated answers remain visible as failures in history and are excluded from model context. Context is bounded, so restate a topic explicitly if it falls outside recent turns. SSE, renaming/deleting conversations and long-term memory remain deferred.
+
+`check_database.py --questions-only` now includes history ownership, pagination, legacy migration, concurrency and context invalidation checks. `--live-conversations` is an optional **billable** synthetic check: one indexing batch, two query embeddings and two generations, including a follow-up. Manual checks pending: start two conversations, switch/reload/reopen them, ask a pronoun-based follow-up, and verify deletion invalidates the relevant saved answer.
 
 ## 10. Review and commit
 
