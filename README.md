@@ -6,6 +6,14 @@ Private collections support text files, text-based PDFs, and public web pages. F
 
 ## Run locally
 
+After the first-time setup below, start the frontend, API, storage and all workers from PowerShell with:
+
+```powershell
+.\dev.ps1 -AllowPaidModels
+```
+
+This installs locked dependencies, applies local migrations, initializes checkpoints and starts the application. Queued indexing/questions can incur Azure charges. Ctrl+C stops its application processes; storage containers stay running. Use `.\dev.ps1 -Check` to check local configuration/ports without starting services or calling models. See the [single-command workflow](docs/development/local-development.md#single-command-development-windows) for prerequisites and logs.
+
 Follow the [local development guide](docs/development/local-development.md) for pinned tools, installation, startup, checks, and troubleshooting. The frontend runs at `http://localhost:3000`; API liveness is at `http://127.0.0.1:8000/api/v1/health/live`. In development, `/dev/connection` checks API/database readiness through the web origin.
 
 New contributors should start with that guide, then use the [frontend README](apps/web/README.md) or [backend README](apps/backend/README.md) for component commands and code locations. The backend now requires `DATABASE_URL`; the guide covers the isolated Compose database and explicit migrations. The frontend can still run independently.

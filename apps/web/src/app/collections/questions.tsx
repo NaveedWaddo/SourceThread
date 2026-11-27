@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import styles from "./workspace.module.css";
 import {
   active, isConversationPage, isHistory, isRun, isSummary, isUuid, pendingFrom,
   type Conversation, type Page, type Pending, type Run, type Summary,
@@ -16,7 +19,16 @@ async function read(url: string, signal?: AbortSignal): Promise<unknown> {
   return response.json();
 }
 
-export function Questions({ subject, collection }: { subject: string; collection: string }) {
+export function Questions({ subject, collection, name, documents, sourceVersion, processing }: {
+  subject: string; collection: string; name: string; documents: ReactNode; sourceVersion: string; processing: boolean;
+}) {
+  const router = useRouter();
+  const [panel, setPanel] = useState("chat");
+  useEffect(() => {
+    if (!processing) return;
+    const timer = setInterval(() => router.refresh(), 5000);
+    return () => clearInterval(timer);
+  }, [processing, router]);
   const endpoint = `/api/v1/questions?account=${encodeURIComponent(subject)}&collection=${encodeURIComponent(collection)}`;
   const selectionKey = `sourcethread-conversation:${subject}:${collection}`;
   const [selected, setSelected] = useState<string | null>(null);
@@ -48,6 +60,7 @@ export function Questions({ subject, collection }: { subject: string; collection
   const select = useCallback((id: string | null) => {
     sessionStorage.setItem(selectionKey, id ?? "");
     setSelected(id);
+    setPanel("chat");
   }, [selectionKey]);
   const created = useCallback((id: string) => {
     select(id); setRevision(value => value + 1);
@@ -64,29 +77,44 @@ export function Questions({ subject, collection }: { subject: string; collection
     finally { setLoadingMore(false); }
   }
 
-  return <section className="mt-6 rounded-xl border border-stone-300 bg-white/60 p-5 sm:p-7" aria-labelledby="ask-heading">
-    <h2 id="ask-heading" className="font-serif text-2xl">Conversations with your sources</h2>
-    <p className="mt-2 text-sm text-stone-600">Reopen saved answers or continue a conversation. Each follow-up uses one question.</p>
-    {error && <p role="alert" className="mt-3">{error} <button className="underline" onClick={() => setRevision(value => value + 1)}>Retry</button></p>}
-    {ready && <>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <button className={button} onClick={() => select(null)}>New conversation</button>
-        <label className="flex min-w-0 items-center gap-2">Saved conversations
-          <select className="min-w-0 max-w-full rounded border bg-white p-2" value={selected ?? ""} onChange={event => select(event.target.value || null)}>
-            <option value="">New conversation</option>
-            {selected && !list.items.some(c => c.id === selected) && <option value={selected}>Opened conversation</option>}
-            {list.items.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
-          </select>
-        </label>
-        {list.next_before && <button onClick={() => void more()} disabled={loadingMore} className="underline">{loadingMore ? "Loading…" : "Load more conversations"}</button>}
+  return <section className={styles.workspace} data-view={panel} aria-label="Collection workspace">
+    <nav className={styles.tabs} aria-label="Workspace panels">
+      {["conversations", "chat", "documents"].map(item => <button key={item} onClick={() => setPanel(item)} aria-pressed={panel === item}
+        className={`rounded-lg px-3 py-2 text-sm capitalize ${panel === item ? "bg-emerald-900 text-white" : "text-stone-600 hover:bg-stone-100"}`}>{item}</button>)}
+    </nav>
+    <div className={styles.panels}>
+      <aside className={styles.conversations} aria-label="Saved conversations">
+        <div className="border-b border-stone-200 p-4">
+          <Link href="/collections" className="text-xs font-medium text-stone-500 hover:text-emerald-900">← All collections</Link>
+          <h2 className="mt-3 break-words font-semibold">{name}</h2>
+          <button disabled={!ready} className={button + " mt-4 w-full text-sm"} onClick={() => select(null)}>+ New conversation</button>
+        </div>
+        <div className="p-3">
+          <h3 className="px-2 py-2 text-xs font-semibold uppercase tracking-wider text-stone-500">Conversations</h3>
+          {!ready && !error && <p className="p-2 text-sm text-stone-500" role="status">Loading conversations…</p>}
+          {ready && !list.items.length && <p className="p-2 text-sm leading-relaxed text-stone-500">Your conversations will appear here after your first question.</p>}
+          <ul className="space-y-1">{list.items.map(c => <li key={c.id}>
+            <button onClick={() => select(c.id)} aria-current={selected === c.id ? "page" : undefined}
+              className={`w-full rounded-lg px-3 py-3 text-left text-sm break-words ${selected === c.id ? "bg-white font-medium text-emerald-950 shadow-sm ring-1 ring-stone-200" : "text-stone-600 hover:bg-white/70"}`}>{c.title}</button>
+          </li>)}</ul>
+          {list.next_before && <button onClick={() => void more()} disabled={loadingMore} className="mt-3 px-2 text-sm text-emerald-900 underline">{loadingMore ? "Loading…" : "Load more"}</button>}
+        </div>
+      </aside>
+      <div className={styles.chat}>
+        <header className="shrink-0 border-b border-stone-100 px-5 py-4">
+          <h2 className="truncate font-semibold">{selected ? list.items.find(c => c.id === selected)?.title ?? "Saved conversation" : "New conversation"}</h2>
+          <p className="mt-1 text-xs text-stone-500">Private answers, grounded in your collection</p>
+        </header>
+        {error && <p role="alert" className="m-4 rounded-lg bg-amber-50 p-3 text-sm">{error} <button className="underline" onClick={() => setRevision(value => value + 1)}>Retry</button></p>}
+        {ready && <ConversationChat key={selected ?? "new"} endpoint={endpoint} subject={subject} collection={collection} conversation={selected} sourceVersion={sourceVersion} onCreated={created} />}
       </div>
-      <ConversationChat key={selected ?? "new"} endpoint={endpoint} subject={subject} collection={collection} conversation={selected} onCreated={created} />
-    </>}
+      <aside className={styles.documents} aria-label="Collection documents">{documents}</aside>
+    </div>
   </section>;
 }
 
-function ConversationChat({ endpoint, subject, collection, conversation, onCreated }: {
-  endpoint: string; subject: string; collection: string; conversation: string | null; onCreated: (id: string) => void;
+function ConversationChat({ endpoint, subject, collection, conversation, sourceVersion, onCreated }: {
+  endpoint: string; subject: string; collection: string; conversation: string | null; sourceVersion: string; onCreated: (id: string) => void;
 }) {
   const storageKey = `sourcethread-question:${subject}:${collection}${conversation ? `:${conversation}` : ""}`;
   const [history, setHistory] = useState<Page<Run>>({ items: [], next_before: null });
@@ -100,6 +128,18 @@ function ConversationChat({ endpoint, subject, collection, conversation, onCreat
   const [revision, setRevision] = useState(0);
   const alive = useRef(false);
   const requestEpoch = useRef(0);
+  const displayedSources = useRef(sourceVersion);
+  const scroll = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
+  const olderHeight = useRef<number | null>(null);
+  useEffect(() => {
+    const area = scroll.current;
+    if (!area) return;
+    if (olderHeight.current !== null) {
+      area.scrollTop += area.scrollHeight - olderHeight.current;
+      olderHeight.current = null;
+    } else if (nearBottom.current) area.scrollTop = area.scrollHeight;
+  }, [history.items]);
 
   useEffect(() => {
     alive.current = true;
@@ -133,10 +173,13 @@ function ConversationChat({ endpoint, subject, collection, conversation, onCreat
         if (controller.signal.aborted || epoch !== requestEpoch.current) return;
         setSummary(availability); setPending(saved);
         if (saved) setQuestion(saved.question);
-        setHistory(previous => ({ items: [...data.items, ...previous.items.filter(r => !data.items.some(n => n.id === r.id))],
+        const changed = displayedSources.current !== sourceVersion;
+        displayedSources.current = sourceVersion;
+        setHistory(previous => changed ? data : ({ items: [...data.items, ...previous.items.filter(r => !data.items.some(n => n.id === r.id))],
           next_before: previous.items.length > data.items.length ? previous.next_before : data.next_before }));
         setLoaded(true); setError(""); failures = 0;
         if (data.items.some(r => active(r.status))) timer = setTimeout(load, 2000);
+        else if (!["ready", "failed"].includes(availability.index.status)) timer = setTimeout(load, 5000);
       } catch (cause) {
         if (!controller.signal.aborted) {
           setError(cause instanceof Error ? cause.message : "Unable to load history.");
@@ -146,7 +189,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, onCreat
     }
     void load();
     return () => { controller.abort(); if (timer) clearTimeout(timer); };
-  }, [endpoint, collection, conversation, storageKey, onCreated, revision]);
+  }, [endpoint, collection, conversation, storageKey, onCreated, sourceVersion, revision]);
 
   async function older() {
     if (!conversation || !history.next_before || olderBusy) return;
@@ -154,7 +197,10 @@ function ConversationChat({ endpoint, subject, collection, conversation, onCreat
     try {
       const data = await read(`${endpoint}&conversation=${conversation}&before=${history.next_before}`);
       if (!isHistory(data) || data.items.some(r => r.collection_id !== collection || r.conversation_id !== conversation)) throw new Error("Invalid history.");
-      if (alive.current) setHistory(previous => ({ items: [...previous.items, ...data.items.filter(r => !previous.items.some(p => p.id === r.id))], next_before: data.next_before }));
+      if (alive.current) {
+        olderHeight.current = scroll.current?.scrollHeight ?? null;
+        setHistory(previous => ({ items: [...previous.items, ...data.items.filter(r => !previous.items.some(p => p.id === r.id))], next_before: data.next_before }));
+      }
     } catch { if (alive.current) setError("Could not load older questions. Try again."); }
     finally { if (alive.current) setOlderBusy(false); }
   }
@@ -164,6 +210,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, onCreat
     event.preventDefault();
     if (!loaded || busy || running) return;
     requestEpoch.current += 1;
+    nearBottom.current = true;
     const submission: Pending = pending ?? { key: crypto.randomUUID(), question: question.trim(), conversation_id: conversation };
     setBusy(true); setError("");
     try {
@@ -190,18 +237,32 @@ function ConversationChat({ endpoint, subject, collection, conversation, onCreat
   }
 
   const unavailable = !loaded || summary?.index.status !== "ready" || summary.allowance.remaining === 0;
-  return <div className="mt-5">
+  return <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={scroll} onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100; }}
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-8" aria-label="Conversation messages">
+    {!history.items.length && <div className="mx-auto flex min-h-48 max-w-md flex-col items-center justify-center py-10 text-center">
+      <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 font-serif text-2xl text-emerald-900" aria-hidden="true">S</span>
+      <h3 className="font-serif text-2xl">What would you like to explore?</h3>
+      <p className="mt-3 text-sm leading-relaxed text-stone-500">Ask a question about your documents, compare details, or follow an idea. Answers include sources you can inspect.</p>
+    </div>}
     {history.next_before && <button onClick={() => void older()} disabled={olderBusy} className="underline">{olderBusy ? "Loading…" : "Load older questions"}</button>}
     {[...history.items].sort((a, b) => a.id.localeCompare(b.id)).map(run => <RunAnswer key={run.id} run={run} />)}
-    {summary && <p className="mt-4 text-sm">{summary.allowance.remaining} of {summary.allowance.limit} questions remaining · resets at midnight India time.</p>}
-    {summary && summary.index.status !== "ready" && <p className="mt-2" role="status">Your sources are not ready for answers yet. Complete indexing, then reload this page.</p>}
-    <form onSubmit={send} className="mt-4 space-y-3">
-      <label htmlFor="source-question" className="block font-medium">{conversation ? "Ask a follow-up" : "Your question"}</label>
+    </div>
+    <div className="shrink-0 border-t border-stone-100 bg-white px-4 pb-4 pt-3 sm:px-8">
+    {summary && summary.index.status !== "ready" && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-950" role="status">{summary.index.status === "failed" ? "Source indexing failed. Check processing before asking a question." : "Add documents or wait for processing to finish. Availability updates automatically."}</p>}
+    <form onSubmit={send} className="rounded-2xl border border-stone-300 bg-stone-50 p-3 shadow-sm focus-within:border-emerald-700">
+      <label htmlFor="source-question" className="sr-only">{conversation ? "Ask a follow-up" : "Your question"}</label>
       <textarea id="source-question" required maxLength={4000} rows={3} value={question} disabled={busy || running || pending !== null}
-        onChange={event => setQuestion(event.target.value)} className="w-full rounded-md border border-stone-400 bg-white px-3 py-2" />
+        placeholder={conversation ? "Ask a follow-up about your sources…" : "Ask anything about your documents…"}
+        onChange={event => setQuestion(event.target.value)} className="max-h-36 w-full resize-y bg-transparent px-1 py-2 text-sm outline-none" />
+      <div className="flex items-center justify-between gap-3">
+      <span className="text-xs text-stone-500">{summary ? `${summary.allowance.remaining} / ${summary.allowance.limit} questions left today` : "Checking availability…"}</span>
       <button className={button} disabled={busy || running || !loaded || (!pending && unavailable)}>{busy ? "Submitting…" : pending ? "Retry same submission" : conversation ? "Ask follow-up" : "Ask question"}</button>
+      </div>
     </form>
     {pending && <p className="mt-2 text-sm">Submission is unconfirmed. Retrying uses the same request key and does not count twice.</p>}
     {error && <p className="mt-3" role="alert">{error} <button className="underline" onClick={() => setRevision(value => value + 1)}>Refresh status</button></p>}
+    <p className="mt-2 text-center text-[11px] text-stone-400">Check citations for accuracy · Allowance resets at midnight India time</p>
+    </div>
   </div>;
 }

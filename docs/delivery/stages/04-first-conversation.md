@@ -1,5 +1,11 @@
 # Stage 4 — First complete conversation
 
+Current follow-up: the owner committed S4-04 as `702ce23` on `feat/conversation-history` and requested continued work on that branch. Added `dev.ps1` for explicit paid-worker startup with locked dependencies, local target/port checks, storage/migrations/checkpoint setup, process logs and owned-process cleanup. Added a responsive conversation/chat/document workspace, opposing message bubbles, persistent composer, older-history scroll preservation and automatic processing/readiness refresh. No backend product API or document scope changed.
+
+Verification for this follow-up: backend lint/format, strict typing and 91 tests passed; frontend lint/types, 29 tests and production build passed. Launcher `-Check` passed without starting application services or calling providers. Focused Windows tests verify occupied-port refusal and owned descendant cleanup without terminating unrelated processes. The initial cleanup test caught a startup race; processes are now created suspended, assigned to a Job Object and resumed before spawning children. Full paid-service startup and manual desktop/mobile UI review are pending; no browser automation or paid calls were run for this follow-up. Changes are left unstaged/uncommitted.
+
+Suggested commit: `feat(dev): add unified startup and a three-panel chat workspace`. Review paths: `.gitignore`, `README.md`, `dev.ps1`, `apps/backend/scripts/dev.py`, `apps/backend/scripts/dev_processes.py`, `apps/backend/tests/test_dev_launcher.py`, `apps/web/src/app/collections/page.tsx`, `apps/web/src/app/collections/questions.tsx`, `apps/web/src/app/collections/run-answer.tsx`, `apps/web/src/app/collections/workspace.module.css`, `docs/development/local-development.md`, and this stage tracker. After owner review/commit, push this branch and open/update its PR; merge after review and manual startup/UI checks. No Git publication is part of this implementation approval.
+
 | Task | Outcome | Status |
 | --- | --- | --- |
 | S4-01 | Accept private questions with consistent daily allowance and retries | Done — merged in PR #14 |

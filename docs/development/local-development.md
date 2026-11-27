@@ -54,6 +54,29 @@ Check the version output against the table before continuing; do not assume a PA
 
 ## 2. Install application dependencies
 
+### Single-command development (Windows)
+
+Complete the tool and `.env` setup in this guide first, configure Azure, and start Docker Desktop. From the repository root:
+
+```powershell
+.\dev.ps1 -Check             # Configuration/port checks only; no services or model calls
+.\dev.ps1 -AllowPaidModels  # Start the complete development application
+```
+
+The launcher selects the pinned user-local tools when available (otherwise your PATH), verifies versions, installs locked backend/frontend dependencies, starts PostgreSQL/Chroma, applies pending **development** migrations and initializes graph tables. It then starts API reload, Next.js development mode, ingestion, indexing and answer workers. It waits for API/web readiness before starting workers. Existing queued work may trigger paid Azure calls immediately; `-AllowPaidModels` is required for this reason. No automatic retry/backfill of failed indexing jobs is added.
+
+Open `http://localhost:3000/collections`. Keep the launcher terminal open. **Ctrl+C** stops only that launcher's API, frontend, workers and their descendants. A child process failure stops the rest and reports its log location. Existing processes on ports 3000/8000 cause startup to fail instead of being killed. PostgreSQL and Chroma remain running; to stop storage later without deleting data:
+
+```powershell
+docker compose --env-file infra/.env -f infra/compose.yaml stop db chroma
+```
+
+Logs are in ignored `.dev/logs/<startup-time>/` (`api.log`, `web.log`, `ingestion.log`, `indexing.log`, `answers.log`). Worker code does not auto-reload; restart the command after changing worker code. The launcher is for local Windows development, not production deployment. Manual component commands below remain available. If PowerShell blocks local scripts, use `powershell -ExecutionPolicy Bypass -File .\dev.ps1 -AllowPaidModels` for that invocation only; do not change machine-wide policy.
+
+The collection workspace uses conversations on the left, chat in the center, and collection documents on the right at wide desktop widths. Smaller screens use panel buttons. User messages align right and assistant answers left; the composer stays below the scrollable history. Upload/import, source actions, passage search and collection settings are in the document panel. Documents remain shared across the collection. Source processing and question availability refresh automatically; this UI change adds no backend endpoints or source-selection policy.
+
+### Manual dependency installation
+
 ```powershell
 uv python install 3.13.18 --no-bin
 uv sync --project apps/backend --locked
