@@ -1,139 +1,298 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { active, isRun, isSummary, pendingFrom, type Pending, type Run, type Summary } from "@/lib/questions";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import styles from "./workspace.module.css";
+import {
+  active, isConversationPage, isHistory, isRun, isSummary, isUuid, pendingFrom,
+  type Conversation, type Page, type Pending, type Run, type Summary,
+} from "@/lib/questions";
+import { RunAnswer } from "./run-answer";
+import { QuestionRequestError, readQuestions as read, rejectedSubmission } from "@/lib/question-requests";
 
 const button = "rounded-md bg-emerald-900 px-4 py-2 font-medium text-white disabled:opacity-50";
-const phases: Record<string, string> = { queued: "Waiting for processing…", retrieving: "Finding relevant sources…",
-  generating: "Writing an answer…", validating: "Checking citations…", complete: "Answer ready", failed: "Question failed" };
 
-export function Questions({ subject, collection }: { subject: string; collection: string }) {
-  const storageKey = `sourcethread-question:${subject}:${collection}`;
+export function Questions({ subject, collection, name, documents, sourceVersion, processing }: {
+  subject: string; collection: string; name: string; documents: ReactNode; sourceVersion: string; processing: boolean;
+}) {
+  const router = useRouter();
+  const [panel, setPanel] = useState("chat");
+  const [expired, setExpired] = useState(false);
+  const onExpired = useCallback(() => setExpired(true), []);
+  const documentsPanel = useRef<HTMLElement>(null);
+  const showDocuments = () => {
+    setPanel("documents");
+    requestAnimationFrame(() => documentsPanel.current?.focus());
+  };
+  useEffect(() => {
+    if (!processing || expired) return;
+    const timer = setInterval(() => router.refresh(), 5000);
+    return () => clearInterval(timer);
+  }, [processing, router, expired]);
   const endpoint = `/api/v1/questions?account=${encodeURIComponent(subject)}&collection=${encodeURIComponent(collection)}`;
-  const [question, setQuestion] = useState("");
-  const [pending, setPending] = useState<Pending | null>(null);
-  const [run, setRun] = useState<Run | null>(null);
-  const [summary, setSummary] = useState<Summary | null>(null);
+  const selectionKey = `sourcethread-conversation:${subject}:${collection}`;
+  const [selected, setSelected] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [list, setList] = useState<Page<Conversation>>({ items: [], next_before: null });
+  const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
+    if (expired) return;
     const controller = new AbortController();
-    async function initialize() {
+    async function load() {
       try {
-        const response = await fetch(endpoint, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]) });
-        const data: unknown = await response.json();
-        if (!response.ok || !isSummary(data)) throw new Error("Cannot load question availability. Reload to try again.");
-        if (!controller.signal.aborted) {
-          setSummary(data);
-          const saved = pendingFrom(sessionStorage.getItem(storageKey));
-          setPending(saved);
-          if (saved) setQuestion(saved.question);
-          setLoaded(true);
-        }
+        const data = await read(`${endpoint}&view=conversations`, controller.signal);
+        if (!isConversationPage(data) || data.items.some(c => c.collection_id !== collection)) throw new Error("Invalid conversation list.");
+        if (controller.signal.aborted) return;
+        setList(data); setError("");
+        const stored = sessionStorage.getItem(selectionKey);
+        setSelected(isUuid(stored) ? stored : null);
+        setReady(true);
       } catch (cause) {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to load questions.");
+        if (!controller.signal.aborted && cause instanceof QuestionRequestError && cause.status === 401) { onExpired(); return; }
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to load conversations.");
       }
     }
-    void initialize();
+    void load();
     return () => controller.abort();
-  }, [endpoint, storageKey]);
+  }, [endpoint, collection, selectionKey, revision, expired, onExpired]);
 
-  const runId = pending?.runId;
+  const select = useCallback((id: string | null) => {
+    sessionStorage.setItem(selectionKey, id ?? "");
+    setSelected(id);
+    setPanel("chat");
+  }, [selectionKey]);
+  const created = useCallback((id: string) => {
+    select(id); setRevision(value => value + 1);
+  }, [select]);
+
+  async function more() {
+    if (!list.next_before || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const data = await read(`${endpoint}&view=conversations&before=${list.next_before}`);
+      if (!isConversationPage(data) || data.items.some(c => c.collection_id !== collection)) throw new Error("Invalid conversation list.");
+      setList(previous => ({ items: [...previous.items, ...data.items.filter(c => !previous.items.some(p => p.id === c.id))], next_before: data.next_before }));
+    } catch (cause) {
+      if (cause instanceof QuestionRequestError && cause.status === 401) onExpired();
+      else setError(cause instanceof Error ? cause.message : "Could not load more conversations. Try again.");
+    }
+    finally { setLoadingMore(false); }
+  }
+
+  if (expired) return <section className="rounded-xl border border-amber-200 bg-amber-50 p-6" role="alert">
+    <p>Your session expired or your account changed. Sign in again to continue.</p>
+    <Link href="/auth/login" className="mt-3 inline-block font-medium underline">Sign in</Link>
+  </section>;
+  return <section className={styles.workspace} data-view={panel} aria-label="Collection workspace">
+    <nav className={styles.tabs} aria-label="Workspace panels">
+      {["conversations", "chat", "documents"].map(item => <button key={item} onClick={() => setPanel(item)} aria-pressed={panel === item}
+        className={`rounded-lg px-3 py-2 text-sm capitalize ${panel === item ? "bg-emerald-900 text-white" : "text-stone-600 hover:bg-stone-100"}`}>{item}</button>)}
+    </nav>
+    <div className={styles.panels}>
+      <aside className={styles.conversations} aria-label="Saved conversations">
+        <div className="border-b border-stone-200 p-4">
+          <Link href="/collections" className="text-xs font-medium text-stone-500 hover:text-emerald-900">← All collections</Link>
+          <h2 className="mt-3 break-words font-semibold">{name}</h2>
+          <button disabled={!ready} className={button + " mt-4 w-full text-sm"} onClick={() => select(null)}>+ New conversation</button>
+        </div>
+        <div className="p-3">
+          <h3 className="px-2 py-2 text-xs font-semibold uppercase tracking-wider text-stone-500">Conversations</h3>
+          {!ready && !error && <p className="p-2 text-sm text-stone-500" role="status">Loading conversations…</p>}
+          {ready && !list.items.length && <p className="p-2 text-sm leading-relaxed text-stone-500">Your conversations will appear here after your first question.</p>}
+          <ul className="space-y-1">{list.items.map(c => <li key={c.id}>
+            <button onClick={() => select(c.id)} aria-current={selected === c.id ? "page" : undefined}
+              className={`w-full rounded-lg px-3 py-3 text-left text-sm break-words ${selected === c.id ? "bg-white font-medium text-emerald-950 shadow-sm ring-1 ring-stone-200" : "text-stone-600 hover:bg-white/70"}`}>{c.title}</button>
+          </li>)}</ul>
+          {list.next_before && <button onClick={() => void more()} disabled={loadingMore} className="mt-3 px-2 text-sm text-emerald-900 underline">{loadingMore ? "Loading…" : "Load more"}</button>}
+        </div>
+      </aside>
+      <div className={styles.chat}>
+        <header className="shrink-0 border-b border-stone-100 px-5 py-4">
+          <h2 className="truncate font-semibold">{selected ? list.items.find(c => c.id === selected)?.title ?? "Saved conversation" : "New conversation"}</h2>
+          <p className="mt-1 text-xs text-stone-500">Private answers, grounded in your collection</p>
+        </header>
+        {error && <p role="alert" className="m-4 rounded-lg bg-amber-50 p-3 text-sm">{error} <button className="underline" onClick={() => setRevision(value => value + 1)}>Retry</button></p>}
+        {ready && <ConversationChat key={selected ?? "new"} endpoint={endpoint} subject={subject} collection={collection} conversation={selected} sourceVersion={sourceVersion} onCreated={created} onExpired={onExpired} onDocuments={showDocuments} />}
+      </div>
+      <aside ref={documentsPanel} tabIndex={-1} className={styles.documents} aria-label="Collection documents">{documents}</aside>
+    </div>
+  </section>;
+}
+
+function ConversationChat({ endpoint, subject, collection, conversation, sourceVersion, onCreated, onExpired, onDocuments }: {
+  endpoint: string; subject: string; collection: string; conversation: string | null; sourceVersion: string; onCreated: (id: string) => void;
+  onExpired: () => void; onDocuments: () => void;
+}) {
+  const storageKey = `sourcethread-question:${subject}:${collection}${conversation ? `:${conversation}` : ""}`;
+  const [history, setHistory] = useState<Page<Run>>({ items: [], next_before: null });
+  const [question, setQuestion] = useState("");
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const alive = useRef(false);
+  const requestEpoch = useRef(0);
+  const displayedSources = useRef(sourceVersion);
+  const scroll = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
+  const olderHeight = useRef<number | null>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (!runId) return;
+    const area = scroll.current;
+    if (!area) return;
+    if (olderHeight.current !== null) {
+      area.scrollTop += area.scrollHeight - olderHeight.current;
+      olderHeight.current = null;
+    } else if (nearBottom.current) area.scrollTop = area.scrollHeight;
+  }, [history.items]);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+
+  useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
-    async function poll() {
+    async function load() {
+      const epoch = requestEpoch.current;
       try {
-        const response = await fetch(`${endpoint}&run=${runId}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]) });
-        const data: unknown = await response.json();
-        if (!response.ok || !isRun(data) || data.id !== runId || data.collection_id !== collection) {
-          if (response.status === 401 || response.status === 404) {
-            setError("This question is no longer accessible. Reload or sign in again.");
-            setRun(null);
-            setPending(null);
-            sessionStorage.removeItem(storageKey);
+        const availability = await read(endpoint, controller.signal);
+        if (!isSummary(availability)) throw new Error("Invalid question availability.");
+        const saved = pendingFrom(sessionStorage.getItem(storageKey));
+        // Upgrade a confirmed submission saved by the earlier single-question UI.
+        if (!conversation && saved?.runId) {
+          const old = await read(`${endpoint}&run=${saved.runId}`, controller.signal);
+          if (!controller.signal.aborted && isRun(old) && old.collection_id === collection) {
+            sessionStorage.removeItem(storageKey); onCreated(old.conversation_id);
+          }
+          return;
+        }
+        let data: Page<Run> = { items: [], next_before: null };
+        if (conversation) {
+          const value = await read(`${endpoint}&conversation=${conversation}`, controller.signal);
+          if (!isHistory(value) || value.items.some(r => r.collection_id !== collection || r.conversation_id !== conversation)) throw new Error("Invalid conversation history.");
+          data = value;
+        }
+        if (controller.signal.aborted || epoch !== requestEpoch.current) return;
+        setSummary(availability); setPending(saved);
+        if (saved) setQuestion(saved.question);
+        const changed = displayedSources.current !== sourceVersion;
+        displayedSources.current = sourceVersion;
+        setHistory(previous => changed ? data : ({ items: [...data.items, ...previous.items.filter(r => !data.items.some(n => n.id === r.id))],
+          next_before: previous.items.length > data.items.length ? previous.next_before : data.next_before }));
+        setLoaded(true); setError(""); failures = 0;
+        if (data.items.some(r => active(r.status))) timer = setTimeout(load, 2000);
+        else if (!["ready", "failed"].includes(availability.index.status)) timer = setTimeout(load, 5000);
+      } catch (cause) {
+        if (!controller.signal.aborted && epoch === requestEpoch.current) {
+          if (cause instanceof QuestionRequestError && cause.status === 401) { onExpired(); return; }
+          setError(cause instanceof Error ? cause.message : "Unable to load history.");
+          if (cause instanceof QuestionRequestError && cause.terminal) {
+            setLoaded(false); setSummary(null); setHistory({ items: [], next_before: null });
             return;
           }
-          throw new Error("Status is temporarily unavailable. Reconnecting…");
-        }
-        if (controller.signal.aborted) return;
-        setRun(data); setError(""); failures = 0;
-        if (active(data.status)) timer = setTimeout(poll, 2000);
-      } catch {
-        if (!controller.signal.aborted) {
-          setError("Status is temporarily unavailable. Reconnecting…");
-          timer = setTimeout(poll, Math.min(15000, 2000 * 2 ** Math.min(++failures, 3)));
+          timer = setTimeout(load, Math.min(15000, 2000 * 2 ** Math.min(++failures, 3)));
         }
       }
     }
-    void poll();
+    void load();
     return () => { controller.abort(); if (timer) clearTimeout(timer); };
-  }, [runId, endpoint, collection, storageKey]);
+  }, [endpoint, collection, conversation, storageKey, onCreated, onExpired, sourceVersion, revision]);
 
-  async function send(event: FormEvent) {
-    event.preventDefault();
-    if (busy || (pending?.runId && !run) || (run && active(run.status))) return;
-    setBusy(true); setError("");
-    const submission = pending && !pending.runId ? pending : { key: crypto.randomUUID(), question: question.trim() };
+  async function older() {
+    if (!conversation || !history.next_before || olderBusy) return;
+    setOlderBusy(true);
     try {
-      // Save before sending. A lost HTTP response must not create another paid question.
-      sessionStorage.setItem(storageKey, JSON.stringify(submission));
-      setPending(submission); setRun(null);
-      const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: submission.question, key: submission.key }), signal: AbortSignal.timeout(12_000) });
-      const data: unknown = await response.json();
-      if (!response.ok) {
-        if ([400, 401, 404, 409, 413, 422, 429].includes(response.status)) { setPending(null); sessionStorage.removeItem(storageKey); }
-        throw new Error(typeof data === "object" && data !== null && "error" in data && typeof data.error === "string" ? data.error : "Submission failed.");
+      const data = await read(`${endpoint}&conversation=${conversation}&before=${history.next_before}`);
+      if (!isHistory(data) || data.items.some(r => r.collection_id !== collection || r.conversation_id !== conversation)) throw new Error("Invalid history.");
+      if (alive.current) {
+        olderHeight.current = scroll.current?.scrollHeight ?? null;
+        setHistory(previous => ({ items: [...previous.items, ...data.items.filter(r => !previous.items.some(p => p.id === r.id))], next_before: data.next_before }));
       }
-      if (typeof data !== "object" || data === null || !("run" in data) || !isRun(data.run)
-        || data.run.collection_id !== collection || data.run.question !== submission.question) throw new Error("Could not confirm submission. Retry the same question.");
-      const saved = { ...submission, runId: data.run.id };
-      sessionStorage.setItem(storageKey, JSON.stringify(saved));
-      setPending(saved); setRun(data.run);
-      const availability: unknown = await (await fetch(endpoint, { cache: "no-store", signal: AbortSignal.timeout(12_000) })).json();
-      if (isSummary(availability)) setSummary(availability);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Submission failed."); }
-    finally { setBusy(false); }
+    } catch (cause) {
+      if (alive.current) {
+        if (cause instanceof QuestionRequestError && cause.status === 401) onExpired();
+        else setError(cause instanceof Error ? cause.message : "Could not load older questions. Try again.");
+      }
+    }
+    finally { if (alive.current) setOlderBusy(false); }
   }
 
-  const uncertain = pending !== null && !pending.runId;
-  const running = run !== null && active(run.status);
-  const awaitingRun = Boolean(runId && !run);
+  const running = history.items.some(run => active(run.status));
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    if (!loaded || busy || running) return;
+    requestEpoch.current += 1;
+    nearBottom.current = true;
+    const submission: Pending = pending ?? { key: crypto.randomUUID(), question: question.trim(), conversation_id: conversation };
+    setBusy(true); setError("");
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(submission)); setPending(submission);
+      const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(submission), signal: AbortSignal.timeout(12_000) });
+      const data: unknown = await response.json();
+      if (!alive.current) return; // Preserve the key for retry when returning to this conversation.
+      if (!response.ok) {
+        if (rejectedSubmission(response.status)) {
+          sessionStorage.removeItem(storageKey); setPending(null);
+        }
+        throw new QuestionRequestError(response.status, typeof data === "object" && data !== null && "error" in data && typeof data.error === "string" ? data.error : "Could not confirm submission. Retry the same question.");
+      }
+      if (typeof data !== "object" || data === null || !("run" in data) || !isRun(data.run)
+        || data.run.collection_id !== collection || data.run.question !== submission.question
+        || (conversation !== null && data.run.conversation_id !== conversation)) throw new Error("Could not confirm submission. Retry the same question.");
+      sessionStorage.removeItem(storageKey); setPending(null); setQuestion("");
+      if (!conversation) { onCreated(data.run.conversation_id); return; }
+      const accepted = data.run;
+      setHistory(previous => ({ ...previous, items: [accepted, ...previous.items.filter(r => r.id !== accepted.id)] }));
+      setRevision(value => value + 1);
+    } catch (cause) {
+      if (alive.current) {
+        if (cause instanceof QuestionRequestError && cause.status === 401) onExpired();
+        else setError(cause instanceof Error ? cause.message : "Submission failed.");
+      }
+    }
+    finally { if (alive.current) setBusy(false); }
+  }
+
   const unavailable = !loaded || summary?.index.status !== "ready" || summary.allowance.remaining === 0;
-  return <section className="mt-6 rounded-xl border border-stone-300 bg-white/60 p-5 sm:p-7" aria-labelledby="ask-heading">
-    <h2 id="ask-heading" className="font-serif text-2xl">Ask your sources</h2>
-    <p className="mt-2 text-sm text-stone-600">Get an answer grounded in this collection, with sources you can inspect.</p>
-    {summary && <p className="mt-2 text-sm">{summary.allowance.remaining} of {summary.allowance.limit} questions remaining · resets at midnight India time.</p>}
-    {summary && summary.index.status !== "ready" && <p className="mt-2" role="status">Your sources are not ready for answers yet. Complete indexing, then reload this page.</p>}
-    <form onSubmit={send} className="mt-4 space-y-3">
-      <label htmlFor="source-question" className="block font-medium">Your question</label>
-      <textarea id="source-question" required maxLength={4000} rows={3} value={question} disabled={busy || running || awaitingRun || uncertain}
-        onChange={event => setQuestion(event.target.value)} className="w-full rounded-md border border-stone-400 bg-white px-3 py-2" />
-      <button className={button} disabled={busy || running || awaitingRun || (!uncertain && unavailable)}>{busy ? "Submitting…" : uncertain ? "Retry same submission" : "Ask question"}</button>
-    </form>
-    {uncertain && <p className="mt-2 text-sm">The submission has not been confirmed. Retrying uses the same request key and does not count twice.</p>}
-    {error && <p className="mt-3" role="alert">{error}</p>}
-    {run && <div className="mt-5" aria-live="polite">
-      <p className="font-medium">{run.question}</p>
-      <p className="mt-2 text-sm" role="status">{run.status === "accepted" ? "This older question was saved before answer processing was enabled. Submit it as a new question to generate an answer." : phases[run.phase] ?? run.status}</p>
-      {run.failure && <p className="mt-3" role="alert">{run.failure}</p>}
-      {run.answer?.outcome === "insufficient_evidence" && <p className="mt-3">The saved sources do not provide enough evidence to answer this question. Add relevant sources or ask a more specific question.</p>}
-      {run.answer?.parts.map((part, index) => <p key={index} className="mt-3 whitespace-pre-wrap break-words">{part.text}{" "}
-        {part.citations.map(label => <a key={label} href={`#citation-${run.id}-${label}`} onClick={() => document.getElementById(`citation-${run.id}-${label}`)?.setAttribute("open", "")} className="ml-1 font-medium text-emerald-900 underline">[{label}]</a>)}
-      </p>)}
-      {run.answer?.outcome === "answered" && <div className="mt-5 space-y-3"><h3 className="font-medium">Sources</h3>
-        {run.citations.filter(c => run.answer?.parts.some(p => p.citations.includes(c.label))).map(c => <details key={c.label} id={`citation-${run.id}-${c.label}`} className="rounded-md border border-stone-200 p-3">
-          <summary className="cursor-pointer break-words">[{c.label}] {c.filename} · {c.page_number ? `Page ${c.page_number}` : `Lines ${c.start_line}–${c.end_line}`}</summary>
-          <blockquote className="mt-2 whitespace-pre-wrap break-words text-sm">{c.body}</blockquote>
-          {c.citation_url && /^https?:\/\//i.test(c.citation_url) && <a href={c.citation_url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm text-emerald-900 underline">Open original web page</a>}
-        </details>)}
-      </div>}
-      {run.model && run.answer && <p className="mt-4 text-xs text-stone-600">Generated with {run.model}. Check the cited passages for accuracy.</p>}
+  return <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={scroll} onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100; }}
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-8" aria-label="Conversation messages">
+    {!history.items.length && <div className="mx-auto flex min-h-48 max-w-md flex-col items-center justify-center py-10 text-center">
+      <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 font-serif text-2xl text-emerald-900" aria-hidden="true">S</span>
+      <h3 className="font-serif text-2xl">What would you like to explore?</h3>
+      <p className="mt-3 text-sm leading-relaxed text-stone-500">Ask a question about your documents, compare details, or follow an idea. Answers include sources you can inspect.</p>
     </div>}
-  </section>;
+    {history.next_before && <button onClick={() => void older()} disabled={olderBusy} className="underline">{olderBusy ? "Loading…" : "Load older questions"}</button>}
+    {[...history.items].sort((a, b) => a.id.localeCompare(b.id)).map(run => <RunAnswer key={run.id} run={run}
+      onDocuments={onDocuments} onReuse={!busy && !running && !pending && loaded ? () => {
+        setQuestion(run.question); composer.current?.focus();
+      } : undefined} />)}
+    </div>
+    <div className="shrink-0 border-t border-stone-100 bg-white px-4 pb-4 pt-3 sm:px-8">
+    {summary && summary.index.status !== "ready" && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-950" role="status">{summary.index.status === "failed" ? "Source indexing failed. Review your documents. The application owner needs to restore indexing before you can ask questions." : "Add documents or wait for processing to finish. Availability updates automatically."}{" "}<button type="button" className="underline" onClick={onDocuments}>View documents</button>{" "}<button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Check readiness</button></p>}
+    <form onSubmit={send} className="rounded-2xl border border-stone-300 bg-stone-50 p-3 shadow-sm focus-within:border-emerald-700">
+      <label htmlFor="source-question" className="sr-only">{conversation ? "Ask a follow-up" : "Your question"}</label>
+      <textarea ref={composer} id="source-question" required maxLength={4000} rows={3} value={question} disabled={busy || running || pending !== null}
+        placeholder={conversation ? "Ask a follow-up about your sources…" : "Ask anything about your documents…"}
+        onChange={event => setQuestion(event.target.value)} className="max-h-36 w-full resize-y bg-transparent px-1 py-2 text-sm outline-none" />
+      <div className="flex items-center justify-between gap-3">
+      <span className="text-xs text-stone-500">{summary ? `${summary.allowance.remaining} / ${summary.allowance.limit} questions left today` : "Checking availability…"}</span>
+      <button className={button} disabled={busy || running || !loaded || (!pending && unavailable)}>{busy ? "Submitting…" : pending ? "Retry same submission" : conversation ? "Ask follow-up" : "Ask question"}</button>
+      </div>
+    </form>
+    {pending && <p className="mt-2 text-sm">Submission is unconfirmed. Retrying uses the same request key and does not count twice.</p>}
+    {error && <p className="mt-3" role="alert">{error} <button className="underline" onClick={() => setRevision(value => value + 1)}>Refresh status</button></p>}
+    <p className="mt-2 text-center text-[11px] text-stone-400">Check citations for accuracy · Allowance resets at midnight India time</p>
+    </div>
+  </div>;
 }

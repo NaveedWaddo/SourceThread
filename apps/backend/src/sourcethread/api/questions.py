@@ -5,7 +5,7 @@ from math import ceil
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 
@@ -15,7 +15,7 @@ from sourcethread.answers.evidence import resolve
 from sourcethread.answers.jobs import Execution
 from sourcethread.api.accounts import Owner, Session
 from sourcethread.api.sources import require_collection
-from sourcethread.db.models import Account, QuestionRun
+from sourcethread.db.models import Account, Conversation, QuestionRun
 from sourcethread.retrieval.contracts import RetrievalError
 
 router = APIRouter(prefix="/api/v1", tags=["questions"])
@@ -26,6 +26,7 @@ INDIA_TIME = timezone(timedelta(hours=5, minutes=30), name="Asia/Kolkata")
 class QuestionInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     question: str = Field(min_length=1, max_length=4000)
+    conversation_id: UUID | None = None
 
     @field_validator("question")
     @classmethod
@@ -43,6 +44,7 @@ class RunView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     collection_id: UUID
+    conversation_id: UUID
     question: str
     status: Literal["accepted", "queued", "running", "completed", "failed"]
     created_at: datetime
@@ -144,7 +146,12 @@ async def submit_question(
         )
     )
     if existing is not None and (
-        existing.collection_id != collection_id or existing.question != payload.question
+        existing.collection_id != collection_id
+        or existing.question != payload.question
+        or (
+            payload.conversation_id is not None
+            and existing.conversation_id != payload.conversation_id
+        )
     ):
         raise HTTPException(
             409, "This request key was already used for a different question or collection."
@@ -155,6 +162,18 @@ async def submit_question(
     if existing is not None:
         response.status_code = 200
         return Submission(run=await view(existing, owner, session), allowance=allowance)
+    if payload.conversation_id is not None:
+        await require_conversation(collection_id, payload.conversation_id, owner, session)
+        active = await session.scalar(
+            select(QuestionRun.id).where(
+                QuestionRun.conversation_id == payload.conversation_id,
+                QuestionRun.status.in_(("queued", "running")),
+            )
+        )
+        if active is not None:
+            raise HTTPException(
+                409, "Wait for this conversation's current answer before following up."
+            )
     if allowance.remaining == 0:
         raise HTTPException(
             429,
@@ -165,7 +184,31 @@ async def submit_question(
             headers={"Retry-After": str(max(1, ceil((allowance.resets_at - now).total_seconds())))},
         )
     catalog = load_catalog()
+    conversation_id = payload.conversation_id
+    if conversation_id is None:
+        conversation = Conversation(
+            owner_id=owner,
+            collection_id=collection_id,
+            title=payload.question[:120],
+            created_at=now,
+        )
+        session.add(conversation)
+        await session.flush()
+        conversation_id = conversation.id
+    context_ids = list(
+        await session.scalars(
+            select(QuestionRun.id)
+            .where(
+                QuestionRun.conversation_id == conversation_id,
+                QuestionRun.owner_id == owner,
+                QuestionRun.status == "completed",
+            )
+            .order_by(QuestionRun.id.desc())
+            .limit(3)
+        )
+    )
     run = QuestionRun(
+        conversation_id=conversation_id,
         owner_id=owner,
         collection_id=collection_id,
         idempotency_key=idempotency_key,
@@ -174,7 +217,8 @@ async def submit_question(
         created_at=now,
         status="queued",
         execution=Execution(
-            model=catalog.select(catalog.default_generation, "generation")
+            model=catalog.select(catalog.default_generation, "generation"),
+            context_run_ids=list(reversed(context_ids)),
         ).model_dump(mode="json"),
     )
     session.add(run)
@@ -201,3 +245,86 @@ async def get_question(
         raise HTTPException(404, "Question not found.")
     response.headers["Cache-Control"] = "no-store"
     return await view(run, owner, session)
+
+
+class ConversationView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    collection_id: UUID
+    title: str
+    created_at: datetime
+
+
+class ConversationPage(BaseModel):
+    items: list[ConversationView]
+    next_before: UUID | None
+
+
+class HistoryPage(BaseModel):
+    items: list[RunView]
+    next_before: UUID | None
+
+
+async def require_conversation(
+    collection: UUID, conversation: UUID, owner: UUID, session: Session
+) -> Conversation:
+    row = await session.scalar(
+        select(Conversation).where(
+            Conversation.id == conversation,
+            Conversation.collection_id == collection,
+            Conversation.owner_id == owner,
+        )
+    )
+    if row is None:
+        raise HTTPException(404, "Conversation not found.")
+    return row
+
+
+@router.get("/collections/{collection_id}/conversations")
+async def list_conversations(
+    collection_id: UUID,
+    owner: Owner,
+    session: Session,
+    response: Response,
+    before: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=25)] = 20,
+) -> ConversationPage:
+    await require_collection(collection_id, owner, session)
+    statement = select(Conversation).where(
+        Conversation.collection_id == collection_id, Conversation.owner_id == owner
+    )
+    if before is not None:
+        statement = statement.where(Conversation.id < before)
+    rows = (
+        await session.scalars(statement.order_by(Conversation.id.desc()).limit(limit + 1))
+    ).all()
+    response.headers["Cache-Control"] = "no-store"
+    return ConversationPage(
+        items=[ConversationView.model_validate(row) for row in rows[:limit]],
+        next_before=rows[limit - 1].id if len(rows) > limit else None,
+    )
+
+
+@router.get("/collections/{collection_id}/conversations/{conversation_id}/questions")
+async def conversation_history(
+    collection_id: UUID,
+    conversation_id: UUID,
+    owner: Owner,
+    session: Session,
+    response: Response,
+    before: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=25)] = 20,
+) -> HistoryPage:
+    await require_collection(collection_id, owner, session)
+    await require_conversation(collection_id, conversation_id, owner, session)
+    statement = select(QuestionRun).where(
+        QuestionRun.conversation_id == conversation_id, QuestionRun.owner_id == owner
+    )
+    if before is not None:
+        statement = statement.where(QuestionRun.id < before)
+    rows = (await session.scalars(statement.order_by(QuestionRun.id.desc()).limit(limit + 1))).all()
+    response.headers["Cache-Control"] = "no-store"
+    return HistoryPage(
+        items=[await view(row, owner, session) for row in rows[:limit]],
+        next_before=rows[limit - 1].id if len(rows) > limit else None,
+    )

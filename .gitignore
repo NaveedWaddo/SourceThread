@@ -25,6 +25,7 @@ build/
 /uploads/
 /artifacts/
 /evals/results/
+/.dev/
 *.log
 
 # OS metadata

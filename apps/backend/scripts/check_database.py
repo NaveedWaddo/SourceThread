@@ -19,6 +19,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from check_answers import check_answers
+from check_conversations import check_conversations
 from check_indexing import check_indexing
 from check_question_admission import check_questions
 from check_retrieval_live import check_retrieval_live
@@ -351,6 +352,7 @@ def verify(
     live_retrieval: bool = False,
     answers_only: bool = False,
     live_answers: bool = False,
+    live_conversations: bool = False,
 ) -> None:
     env = {
         **os.environ,
@@ -365,13 +367,21 @@ def verify(
     logger.addHandler(handler)
     app = create_app(settings, request_logger=logger)
     with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
-        if answers_only or live_answers:
+        if answers_only or live_answers or live_conversations:
             print("[database] Answer execution in a disposable database", flush=True)
             migration(["upgrade", "head"], env)
             migration(["check"], env)
             migration(["downgrade", "0010_hybrid_indexing"], env)
             migration(["upgrade", "head"], env)
-            check_answers(client, target, live=live_answers)
+            # Additional offline recovery cases each make a distinct admitted question.
+            if answers_only and not (live_answers or live_conversations):
+                settings.daily_question_limit = 20
+            check_answers(
+                client,
+                target,
+                live=live_answers or live_conversations,
+                followups=live_conversations,
+            )
             return
         if live_retrieval:
             print(
@@ -396,8 +406,41 @@ def verify(
             migration(["upgrade", "head"], env)
             migration(["check"], env)
             migration(["downgrade", "0008_source_imports"], env)
+            migration(["upgrade", "0011_answer_execution"], env)
+            legacy = uuid4()
+            with target.begin() as db:
+                db.execute(text("INSERT INTO app.accounts (id) VALUES (:id)"), {"id": legacy})
+                db.execute(
+                    text(
+                        "INSERT INTO app.collections (id,owner_id,name) VALUES (:id,:id,'Legacy')"
+                    ),
+                    {"id": legacy},
+                )
+                db.execute(
+                    text("""INSERT INTO app.question_runs
+                    (id,owner_id,collection_id,idempotency_key,question,quota_day,created_at)
+                    VALUES (:id,:id,:id,:id,'Original question',current_date,now())"""),
+                    {"id": legacy},
+                )
             migration(["upgrade", "head"], env)
+            with target.connect() as db:
+                preserved = db.execute(
+                    text("""SELECT q.question,q.status,c.title
+                    FROM app.question_runs q JOIN app.conversations c ON c.id=q.conversation_id
+                    WHERE q.id=:id"""),
+                    {"id": legacy},
+                ).one()
+                require(
+                    tuple(preserved) == ("Original question", "accepted", "Original question"),
+                    "Conversation migration changed legacy question data",
+                )
+            migration(["downgrade", "0011_answer_execution"], env, succeeds=False)
+            with target.begin() as db:
+                for table in ("question_runs", "conversations", "collections", "accounts"):
+                    db.execute(text(f"DELETE FROM app.{table} WHERE id=:id"), {"id": legacy})
             check_questions(client, target, settings)
+            settings.daily_question_limit = 5
+            check_conversations(client, target)
             print("[database] Question access, concurrency, retries, reset and rollback passed.")
             return
         print("[database] Initial and repeated migrations, readiness, and rollback", flush=True)
@@ -484,6 +527,11 @@ def verify(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--live-conversations",
+        action="store_true",
+        help="BILLABLE: one indexing batch, two queries and two generations with context.",
+    )
+    parser.add_argument(
         "--answers-only",
         action="store_true",
         help="Check answer execution with synthetic model results.",
@@ -541,6 +589,7 @@ def main() -> int:
             live_retrieval=args.live_retrieval,
             answers_only=args.answers_only,
             live_answers=args.live_answers,
+            live_conversations=args.live_conversations,
         )
     except AssertionError as error:
         frame = traceback.extract_tb(error.__traceback__)[-1]

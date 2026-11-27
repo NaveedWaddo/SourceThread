@@ -1,0 +1,21 @@
+.workspace { display: flex; flex-direction: column; height: calc(100svh - 6rem); min-height: 28rem; overflow: hidden; border: 1px solid #dddcd6; border-radius: 1rem; background: #fff; }
+.tabs { display: flex; gap: .4rem; flex-shrink: 0; padding: .65rem; border-bottom: 1px solid #e7e5e4; }
+.panels { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; }
+.conversations, .chat, .documents { display: none; min-width: 0; min-height: 0; flex-direction: column; }
+.conversations { overflow-y: auto; background: #f5f5f0; }
+.documents { overflow-y: auto; background: #fafaf7; }
+.chat { background: #fff; }
+.workspace[data-view="conversations"] .conversations,
+.workspace[data-view="chat"] .chat,
+.workspace[data-view="documents"] .documents { display: flex; }
+@media (min-width: 1024px) {
+  .panels { grid-template-columns: 15rem minmax(0, 1fr); }
+  .conversations { display: flex; border-right: 1px solid #e7e5e4; }
+  .workspace[data-view="conversations"] .chat { display: flex; }
+}
+@media (min-width: 1280px) {
+  .tabs { display: none; }
+  .panels { grid-template-columns: 15rem minmax(0, 1fr) 20rem; }
+  .chat, .documents { display: flex; }
+  .documents { border-left: 1px solid #e7e5e4; }
+}

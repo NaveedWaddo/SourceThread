@@ -54,6 +54,29 @@ Check the version output against the table before continuing; do not assume a PA
 
 ## 2. Install application dependencies
 
+### Single-command development (Windows)
+
+Complete the tool and `.env` setup in this guide first, configure Azure, and start Docker Desktop. From the repository root:
+
+```powershell
+.\dev.ps1 -Check             # Configuration/port checks only; no services or model calls
+.\dev.ps1 -AllowPaidModels  # Start the complete development application
+```
+
+The launcher selects the pinned user-local tools when available (otherwise your PATH), verifies versions, installs locked backend/frontend dependencies, starts PostgreSQL/Chroma, applies pending **development** migrations and initializes graph tables. It then starts API reload, Next.js development mode, ingestion, indexing and answer workers. It waits for API/web readiness before starting workers. Existing queued work may trigger paid Azure calls immediately; `-AllowPaidModels` is required for this reason. No automatic retry/backfill of failed indexing jobs is added.
+
+Open `http://localhost:3000/collections`. Keep the launcher terminal open. **Ctrl+C** stops only that launcher's API, frontend, workers and their descendants. A child process failure stops the rest and reports its log location. Existing processes on ports 3000/8000 cause startup to fail instead of being killed. PostgreSQL and Chroma remain running; to stop storage later without deleting data:
+
+```powershell
+docker compose --env-file infra/.env -f infra/compose.yaml stop db chroma
+```
+
+Logs are in ignored `.dev/logs/<startup-time>/` (`api.log`, `web.log`, `ingestion.log`, `indexing.log`, `answers.log`). Worker code does not auto-reload; restart the command after changing worker code. The launcher is for local Windows development, not production deployment. Manual component commands below remain available. If PowerShell blocks local scripts, use `powershell -ExecutionPolicy Bypass -File .\dev.ps1 -AllowPaidModels` for that invocation only; do not change machine-wide policy.
+
+The collection workspace uses conversations on the left, chat in the center, and collection documents on the right at wide desktop widths. Smaller screens use panel buttons. User messages align right and assistant answers left; the composer stays below the scrollable history. Upload/import, source actions, passage search and collection settings are in the document panel. Documents remain shared across the collection. Source processing and question availability refresh automatically; this UI change adds no backend endpoints or source-selection policy.
+
+### Manual dependency installation
+
 ```powershell
 uv python install 3.13.18 --no-bin
 uv sync --project apps/backend --locked
@@ -420,7 +443,7 @@ $uv = "$env:LOCALAPPDATA\SourceThread\tools\uv-0.13.7\uv.exe"
 
 This continuously processes queued questions and **makes paid query-embedding and generation requests**. Add `--once` to attempt at most one queued/expired run, or press Ctrl+C to stop. Stopping does not remove queued work. Configure Azure as in section 7; the catalog currently selects `gpt-5.4-mini`. The API/frontend alone do not run the graph. If status stays “Waiting for processing”, verify the answer worker is running; if indexing is incomplete, run the indexing worker first.
 
-Open a collection, wait for its index to be ready, then reload and use **Ask your sources**. Each accepted question uses one of five daily uses, resetting at midnight India time; failed executions still count. The browser polls active runs, saves the request key before sending, and can retry an uncertain submission without counting twice. Reloading the same tab restores its latest run. SSE, full history and context-aware follow-ups are not implemented yet.
+Open a collection, wait for its index to be ready, then reload and use **Conversations with your sources**. Each accepted question uses one of five daily uses, resetting at midnight India time; failed executions still count. The browser polls active runs, saves the request key before sending, and can retry an uncertain submission without counting twice. Saved conversations and follow-ups are described below. SSE remains deferred.
 
 Answers have expandable source passages. Successful refresh/deletion invalidates affected saved answers; failed refresh keeps the previous usable version. Interrupted generation with an unknown result is not automatically repeated. A saved model result can resume validation after lease expiry without another generation call. Initial bounds are six passages/8,000 evidence characters, 2,048 output tokens and a four-minute workflow deadline; model/network timeout is separately configured by `AI_TIMEOUT_SECONDS`.
 
@@ -433,6 +456,28 @@ Focused optional verification uses disposable storage and removes test data:
 ```
 
 Owner manual checklist (pending): ask an answerable question; inspect its citation; reload during processing; ask an unrelated question; delete/refresh a used source and verify the answer is invalidated after reload. Lint, API tests and builds do not verify visual behavior.
+
+### Saved conversations and follow-ups (S4-04)
+
+Stop API/answer workers before upgrading to migration `0012_conversations`:
+
+```powershell
+& $uv run --project apps/backend --locked alembic -c apps/backend/alembic.ini upgrade head
+```
+
+No new service, model deployment or environment variable is required. Each existing question becomes a separate conversation without being executed again. New conversations are saved when their first question is accepted. Select a saved conversation to reopen its history; **Load older questions** pages through earlier turns. The last selection is remembered in the same browser tab, while history itself is stored in PostgreSQL and accessible after signing in elsewhere.
+
+Only one question can be queued/running per conversation. Follow-ups cost one daily use; reopening/paging history costs none. Up to three recent, still-valid completed answers provide context; fresh hybrid retrieval supplies the actual evidence for each new answer. Invalidated answers remain visible as failures in history and are excluded from model context. Context is bounded, so restate a topic explicitly if it falls outside recent turns. SSE, renaming/deleting conversations and long-term memory remain deferred.
+
+`check_database.py --questions-only` now includes history ownership, pagination, legacy migration, concurrency and context invalidation checks. `--live-conversations` is an optional **billable** synthetic check: one indexing batch, two query embeddings and two generations, including a follow-up. Manual checks pending: start two conversations, switch/reload/reopen them, ask a pronoun-based follow-up, and verify deletion invalidates the relevant saved answer.
+
+### Recovering from failures (S4-05)
+
+Failed answers distinguish model access, model limits, timeout/unknown outcome, changed sources and invalid output. **Use question again** only fills the composer; submitting it is a new question and consumes another daily use. **Retry same submission** preserves its original request key, including through session expiry, so an unconfirmed request is not charged twice. Session expiry hides the workspace and stops polling until sign-in.
+
+For failed indexing, review document extraction first. The application owner must fix the reported worker/configuration problem and explicitly run the indexing `enqueue --collection <COLLECTION_UUID>` command in section 8; then keep the indexing worker running. **Check readiness** refreshes availability without scheduling a new paid job. Model access failures require checking the existing deployment, credentials and permissions; restarting a failed answer does not repair model access. No new migration or environment setting is needed for this change.
+
+Manual checks pending: on a failed answer, verify **Use question again** fills the composer without submitting or consuming quota; verify **View documents** works on narrow and wide screens; sign out in another tab and refresh question status, then confirm the sign-in prompt replaces the workspace. Reopen the same collection after sign-in to retry any unconfirmed submission.
 
 ## 10. Review and commit
 

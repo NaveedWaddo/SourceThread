@@ -10,11 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from sourcethread.ai.catalog import ModelEntry
 from sourcethread.ai.contracts import GenerationResult
 from sourcethread.answers.contracts import WORKFLOW, Reference
+from sourcethread.answers.failures import AnswerFailure, failure_message
 
 
 class Execution(BaseModel):
     workflow: str = WORKFLOW
     model: ModelEntry
+    context_run_ids: list[UUID] = Field(default_factory=list, max_length=3)
     retrieved: bool = False
     generation_id: UUID | None = None
     revision: int | None = None
@@ -57,7 +59,7 @@ async def claim(engine: AsyncEngine) -> Job | None:
         uncertain = execution.generation_started and execution.result is None
         if row.attempts >= 3 or uncertain:
             reason = (
-                "Generation was interrupted; its outcome is unknown. It was not retried."
+                failure_message(AnswerFailure("unknown"))
                 if uncertain
                 else "Worker recovery limit reached. Submit a new question."
             )

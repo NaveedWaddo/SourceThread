@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: Stage 3 is merged with manual UI review pending. Stage 4 hybrid retrieval is implemented for review; LangGraph answer execution is next.
+Status: Stage 4 cited answers and polling are merged through PR #18. Saved conversation history and follow-up context are implemented for review; evidence/recovery verification is next. Manual UI checks remain pending.
 
 Related: [PRD](../product/prd.md) · [Journeys](../product/user-journeys.md) · [Architecture](../design/architecture.md) · [Task template](task-template.md) · [Stage 1 tasks](stages/01-foundation.md)
 
