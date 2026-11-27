@@ -471,6 +471,14 @@ Only one question can be queued/running per conversation. Follow-ups cost one da
 
 `check_database.py --questions-only` now includes history ownership, pagination, legacy migration, concurrency and context invalidation checks. `--live-conversations` is an optional **billable** synthetic check: one indexing batch, two query embeddings and two generations, including a follow-up. Manual checks pending: start two conversations, switch/reload/reopen them, ask a pronoun-based follow-up, and verify deletion invalidates the relevant saved answer.
 
+### Recovering from failures (S4-05)
+
+Failed answers distinguish model access, model limits, timeout/unknown outcome, changed sources and invalid output. **Use question again** only fills the composer; submitting it is a new question and consumes another daily use. **Retry same submission** preserves its original request key, including through session expiry, so an unconfirmed request is not charged twice. Session expiry hides the workspace and stops polling until sign-in.
+
+For failed indexing, review document extraction first. The application owner must fix the reported worker/configuration problem and explicitly run the indexing `enqueue --collection <COLLECTION_UUID>` command in section 8; then keep the indexing worker running. **Check readiness** refreshes availability without scheduling a new paid job. Model access failures require checking the existing deployment, credentials and permissions; restarting a failed answer does not repair model access. No new migration or environment setting is needed for this change.
+
+Manual checks pending: on a failed answer, verify **Use question again** fills the composer without submitting or consuming quota; verify **View documents** works on narrow and wide screens; sign out in another tab and refresh question status, then confirm the sign-in prompt replaces the workspace. Reopen the same collection after sign-in to retry any unconfirmed submission.
+
 ## 10. Review and commit
 
 For future tasks, leave changes unstaged and uncommitted until the owner reviews and explicitly authorizes committing. Inspect tracked edits with `git diff`; new files need opening individually or reviewing in the editor's Source Control view because ordinary `git diff` does not show their contents.

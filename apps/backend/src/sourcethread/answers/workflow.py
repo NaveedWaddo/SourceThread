@@ -13,6 +13,7 @@ from sourcethread.ai.contracts import GenerationRequest, GenerationResult, Messa
 from sourcethread.answers import evidence, jobs
 from sourcethread.answers.context import contextual_query, recent_context
 from sourcethread.answers.contracts import WORKFLOW, Answer, Citation, Reference, validate_answer
+from sourcethread.answers.failures import AnswerFailure
 from sourcethread.retrieval.contracts import Query, RetrievalError
 from sourcethread.retrieval.service import Retriever
 
@@ -50,8 +51,10 @@ def checkpoint_safe(node: Callable[[State], Awaitable[State]]) -> Node:
     async def wrapped(state: State) -> State:
         try:
             return await node(state)
-        except (jobs.LostLease, RetrievalError, ProviderError):
+        except (jobs.LostLease, RetrievalError, ProviderError, AnswerFailure):
             raise
+        except TimeoutError:
+            raise TimeoutError() from None
         except Exception:
             # LangGraph persists node errors. Validation/driver errors may contain private data.
             raise ValueError("Answer step failed validation or persistence") from None
@@ -119,7 +122,7 @@ async def execute(
             context = await recent_context(db, job)
         if job.execution.result is None and citations:
             if job.execution.generation_started:
-                raise ValueError("Generation outcome unknown")
+                raise AnswerFailure("unknown")
             job.execution.generation_started = True
             await jobs.save(engine, job, "generating")
             content = json.dumps(
@@ -146,14 +149,17 @@ async def execute(
     async def finalize(_: State) -> State:
         result = job.execution.result
         if result is not None and result.outcome != "completed":
-            raise ValueError("Generation blocked or truncated")
-        answer = (
-            validate_answer(
-                result.text, {f"S{i}" for i in range(1, len(job.execution.references) + 1)}
+            raise AnswerFailure(result.outcome)
+        try:
+            answer = (
+                validate_answer(
+                    result.text, {f"S{i}" for i in range(1, len(job.execution.references) + 1)}
+                )
+                if result
+                else Answer(outcome="insufficient_evidence", parts=[])
             )
-            if result
-            else Answer(outcome="insufficient_evidence", parts=[])
-        )
+        except ValueError:
+            raise AnswerFailure("invalid_answer") from None
         async with engine.begin() as db:
             await current_evidence(db, job)
             journal = job.execution.model_dump(mode="json", exclude={"result"})

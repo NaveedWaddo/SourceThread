@@ -12,12 +12,13 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from sourcethread.ai.catalog import load_catalog
-from sourcethread.ai.contracts import GenerationRequest, GenerationResult, Usage
+from sourcethread.ai.contracts import GenerationRequest, GenerationResult, ProviderError, Usage
 from sourcethread.ai.runtime import ModelRuntime
 from sourcethread.ai.settings import load_model_settings
 from sourcethread.answers import jobs
 from sourcethread.answers.__main__ import process_one
 from sourcethread.answers.checkpoints import checkpoints
+from sourcethread.answers.failures import failure_message
 from sourcethread.answers.workflow import execute
 from sourcethread.db.runtime import CONNECT_ARGS
 from sourcethread.indexing.config import IndexSettings, Profile, profile
@@ -224,6 +225,36 @@ def check_answers(
                 assert await process_one(async_engine, retriever, fake, saver)
                 assert read(recovered)["status"] == "completed" and fake.calls == calls
 
+                # Before generation starts, a new lease can safely finish the question.
+                early = submit()
+                job = await jobs.claim(async_engine)
+                assert job is not None and str(job.id) == early
+                with engine.begin() as db:
+                    db.execute(
+                        text("UPDATE app.question_runs SET lease_until=now() WHERE id=:id"),
+                        {"id": job.id},
+                    )
+                assert await process_one(async_engine, retriever, fake, saver)
+                assert read(early)["status"] == "completed" and fake.calls == calls + 1
+                # Late failure from the previous lease must not overwrite the answer.
+                await jobs.fail(async_engine, job, "stale failure")
+                assert read(early)["status"] == "completed"
+
+                for error in [
+                    ProviderError("authentication"),
+                    ProviderError("rate_limited"),
+                    ProviderError("timeout", outcome_unknown=True),
+                    TimeoutError(),
+                ]:
+                    failed = submit()
+                    with patch.object(fake, "generate", side_effect=error) as generate:
+                        assert await process_one(async_engine, retriever, fake, saver)
+                        result = read(failed)
+                        assert result["status"] == "failed" and result["answer"] is None
+                        assert result["failure"] == failure_message(error)
+                        assert not await process_one(async_engine, retriever, fake, saver)
+                        assert generate.call_count == 1
+
                 bad = submit()
                 fake.output = (
                     '{"outcome":"answered","parts":'
@@ -231,12 +262,31 @@ def check_answers(
                 )
                 assert await process_one(async_engine, retriever, fake, saver)
                 assert read(bad)["status"] == "failed" and read(bad)["answer"] is None
+                assert "citation or format checks" in str(read(bad)["failure"])
                 # Checkpoint payloads contain only IDs/stages and safe errors, no private text.
                 async for checkpoint in saver.alist(None):
                     serialized = repr(checkpoint)
                     assert DOCUMENT not in serialized and "private invalid output" not in serialized
-                deleted_during_generation = submit()
+                fake.output = SyntheticGeneration().output
                 original_generate = fake.generate
+
+                refreshed_during_generation = submit()
+
+                async def refresh_during_generation(
+                    request: GenerationRequest, *, model_id: str | None = None
+                ) -> GenerationResult:
+                    result = await original_generate(request, model_id=model_id)
+                    assert client.post(source_path + "/refresh", headers=owner).status_code == 200
+                    with patch("sourcethread.worker.read_document", return_value=([DOCUMENT], url)):
+                        assert ingest(engine)
+                    return result
+
+                with patch.object(fake, "generate", side_effect=refresh_during_generation):
+                    assert await process_one(async_engine, retriever, fake, saver)
+                result = read(refreshed_during_generation)
+                assert result["status"] == "failed" and result["answer"] is None
+                assert await index_one(engine, store, embeddings, config, 10)
+                deleted_during_generation = submit()
 
                 async def delete_during_generation(
                     request: GenerationRequest, *, model_id: str | None = None
@@ -261,7 +311,7 @@ def check_answers(
                     )
                 print(
                     "[answers] Ownership, replay, checkpoints, refresh/delete, "
-                    "invalid citations, leases and recovery passed."
+                    "invalid citations, model failures/timeouts, leases and recovery passed."
                 )
         finally:
             try:

@@ -9,26 +9,27 @@ import {
   type Conversation, type Page, type Pending, type Run, type Summary,
 } from "@/lib/questions";
 import { RunAnswer } from "./run-answer";
+import { QuestionRequestError, readQuestions as read, rejectedSubmission } from "@/lib/question-requests";
 
 const button = "rounded-md bg-emerald-900 px-4 py-2 font-medium text-white disabled:opacity-50";
-
-async function read(url: string, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetch(url, { cache: "no-store",
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12_000)]) : AbortSignal.timeout(12_000) });
-  if (!response.ok) throw new Error(response.status === 401 ? "Sign in again to continue." : "Could not load saved conversations. Retry or reload this page.");
-  return response.json();
-}
 
 export function Questions({ subject, collection, name, documents, sourceVersion, processing }: {
   subject: string; collection: string; name: string; documents: ReactNode; sourceVersion: string; processing: boolean;
 }) {
   const router = useRouter();
   const [panel, setPanel] = useState("chat");
+  const [expired, setExpired] = useState(false);
+  const onExpired = useCallback(() => setExpired(true), []);
+  const documentsPanel = useRef<HTMLElement>(null);
+  const showDocuments = () => {
+    setPanel("documents");
+    requestAnimationFrame(() => documentsPanel.current?.focus());
+  };
   useEffect(() => {
-    if (!processing) return;
+    if (!processing || expired) return;
     const timer = setInterval(() => router.refresh(), 5000);
     return () => clearInterval(timer);
-  }, [processing, router]);
+  }, [processing, router, expired]);
   const endpoint = `/api/v1/questions?account=${encodeURIComponent(subject)}&collection=${encodeURIComponent(collection)}`;
   const selectionKey = `sourcethread-conversation:${subject}:${collection}`;
   const [selected, setSelected] = useState<string | null>(null);
@@ -39,6 +40,7 @@ export function Questions({ subject, collection, name, documents, sourceVersion,
   const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
+    if (expired) return;
     const controller = new AbortController();
     async function load() {
       try {
@@ -50,12 +52,13 @@ export function Questions({ subject, collection, name, documents, sourceVersion,
         setSelected(isUuid(stored) ? stored : null);
         setReady(true);
       } catch (cause) {
+        if (!controller.signal.aborted && cause instanceof QuestionRequestError && cause.status === 401) { onExpired(); return; }
         if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to load conversations.");
       }
     }
     void load();
     return () => controller.abort();
-  }, [endpoint, collection, selectionKey, revision]);
+  }, [endpoint, collection, selectionKey, revision, expired, onExpired]);
 
   const select = useCallback((id: string | null) => {
     sessionStorage.setItem(selectionKey, id ?? "");
@@ -73,10 +76,17 @@ export function Questions({ subject, collection, name, documents, sourceVersion,
       const data = await read(`${endpoint}&view=conversations&before=${list.next_before}`);
       if (!isConversationPage(data) || data.items.some(c => c.collection_id !== collection)) throw new Error("Invalid conversation list.");
       setList(previous => ({ items: [...previous.items, ...data.items.filter(c => !previous.items.some(p => p.id === c.id))], next_before: data.next_before }));
-    } catch { setError("Could not load more conversations. Try again."); }
+    } catch (cause) {
+      if (cause instanceof QuestionRequestError && cause.status === 401) onExpired();
+      else setError(cause instanceof Error ? cause.message : "Could not load more conversations. Try again.");
+    }
     finally { setLoadingMore(false); }
   }
 
+  if (expired) return <section className="rounded-xl border border-amber-200 bg-amber-50 p-6" role="alert">
+    <p>Your session expired or your account changed. Sign in again to continue.</p>
+    <Link href="/auth/login" className="mt-3 inline-block font-medium underline">Sign in</Link>
+  </section>;
   return <section className={styles.workspace} data-view={panel} aria-label="Collection workspace">
     <nav className={styles.tabs} aria-label="Workspace panels">
       {["conversations", "chat", "documents"].map(item => <button key={item} onClick={() => setPanel(item)} aria-pressed={panel === item}
@@ -106,15 +116,16 @@ export function Questions({ subject, collection, name, documents, sourceVersion,
           <p className="mt-1 text-xs text-stone-500">Private answers, grounded in your collection</p>
         </header>
         {error && <p role="alert" className="m-4 rounded-lg bg-amber-50 p-3 text-sm">{error} <button className="underline" onClick={() => setRevision(value => value + 1)}>Retry</button></p>}
-        {ready && <ConversationChat key={selected ?? "new"} endpoint={endpoint} subject={subject} collection={collection} conversation={selected} sourceVersion={sourceVersion} onCreated={created} />}
+        {ready && <ConversationChat key={selected ?? "new"} endpoint={endpoint} subject={subject} collection={collection} conversation={selected} sourceVersion={sourceVersion} onCreated={created} onExpired={onExpired} onDocuments={showDocuments} />}
       </div>
-      <aside className={styles.documents} aria-label="Collection documents">{documents}</aside>
+      <aside ref={documentsPanel} tabIndex={-1} className={styles.documents} aria-label="Collection documents">{documents}</aside>
     </div>
   </section>;
 }
 
-function ConversationChat({ endpoint, subject, collection, conversation, sourceVersion, onCreated }: {
+function ConversationChat({ endpoint, subject, collection, conversation, sourceVersion, onCreated, onExpired, onDocuments }: {
   endpoint: string; subject: string; collection: string; conversation: string | null; sourceVersion: string; onCreated: (id: string) => void;
+  onExpired: () => void; onDocuments: () => void;
 }) {
   const storageKey = `sourcethread-question:${subject}:${collection}${conversation ? `:${conversation}` : ""}`;
   const [history, setHistory] = useState<Page<Run>>({ items: [], next_before: null });
@@ -132,6 +143,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
   const scroll = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const olderHeight = useRef<number | null>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const area = scroll.current;
     if (!area) return;
@@ -181,15 +193,20 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
         if (data.items.some(r => active(r.status))) timer = setTimeout(load, 2000);
         else if (!["ready", "failed"].includes(availability.index.status)) timer = setTimeout(load, 5000);
       } catch (cause) {
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && epoch === requestEpoch.current) {
+          if (cause instanceof QuestionRequestError && cause.status === 401) { onExpired(); return; }
           setError(cause instanceof Error ? cause.message : "Unable to load history.");
+          if (cause instanceof QuestionRequestError && cause.terminal) {
+            setLoaded(false); setSummary(null); setHistory({ items: [], next_before: null });
+            return;
+          }
           timer = setTimeout(load, Math.min(15000, 2000 * 2 ** Math.min(++failures, 3)));
         }
       }
     }
     void load();
     return () => { controller.abort(); if (timer) clearTimeout(timer); };
-  }, [endpoint, collection, conversation, storageKey, onCreated, sourceVersion, revision]);
+  }, [endpoint, collection, conversation, storageKey, onCreated, onExpired, sourceVersion, revision]);
 
   async function older() {
     if (!conversation || !history.next_before || olderBusy) return;
@@ -201,7 +218,12 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
         olderHeight.current = scroll.current?.scrollHeight ?? null;
         setHistory(previous => ({ items: [...previous.items, ...data.items.filter(r => !previous.items.some(p => p.id === r.id))], next_before: data.next_before }));
       }
-    } catch { if (alive.current) setError("Could not load older questions. Try again."); }
+    } catch (cause) {
+      if (alive.current) {
+        if (cause instanceof QuestionRequestError && cause.status === 401) onExpired();
+        else setError(cause instanceof Error ? cause.message : "Could not load older questions. Try again.");
+      }
+    }
     finally { if (alive.current) setOlderBusy(false); }
   }
 
@@ -219,10 +241,10 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
       const data: unknown = await response.json();
       if (!alive.current) return; // Preserve the key for retry when returning to this conversation.
       if (!response.ok) {
-        if ([400, 401, 404, 409, 413, 422, 429].includes(response.status)) {
+        if (rejectedSubmission(response.status)) {
           sessionStorage.removeItem(storageKey); setPending(null);
         }
-        throw new Error(typeof data === "object" && data !== null && "error" in data && typeof data.error === "string" ? data.error : "Could not confirm submission. Retry the same question.");
+        throw new QuestionRequestError(response.status, typeof data === "object" && data !== null && "error" in data && typeof data.error === "string" ? data.error : "Could not confirm submission. Retry the same question.");
       }
       if (typeof data !== "object" || data === null || !("run" in data) || !isRun(data.run)
         || data.run.collection_id !== collection || data.run.question !== submission.question
@@ -232,7 +254,12 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
       const accepted = data.run;
       setHistory(previous => ({ ...previous, items: [accepted, ...previous.items.filter(r => r.id !== accepted.id)] }));
       setRevision(value => value + 1);
-    } catch (cause) { if (alive.current) setError(cause instanceof Error ? cause.message : "Submission failed."); }
+    } catch (cause) {
+      if (alive.current) {
+        if (cause instanceof QuestionRequestError && cause.status === 401) onExpired();
+        else setError(cause instanceof Error ? cause.message : "Submission failed.");
+      }
+    }
     finally { if (alive.current) setBusy(false); }
   }
 
@@ -246,13 +273,16 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
       <p className="mt-3 text-sm leading-relaxed text-stone-500">Ask a question about your documents, compare details, or follow an idea. Answers include sources you can inspect.</p>
     </div>}
     {history.next_before && <button onClick={() => void older()} disabled={olderBusy} className="underline">{olderBusy ? "Loading…" : "Load older questions"}</button>}
-    {[...history.items].sort((a, b) => a.id.localeCompare(b.id)).map(run => <RunAnswer key={run.id} run={run} />)}
+    {[...history.items].sort((a, b) => a.id.localeCompare(b.id)).map(run => <RunAnswer key={run.id} run={run}
+      onDocuments={onDocuments} onReuse={!busy && !running && !pending && loaded ? () => {
+        setQuestion(run.question); composer.current?.focus();
+      } : undefined} />)}
     </div>
     <div className="shrink-0 border-t border-stone-100 bg-white px-4 pb-4 pt-3 sm:px-8">
-    {summary && summary.index.status !== "ready" && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-950" role="status">{summary.index.status === "failed" ? "Source indexing failed. Check processing before asking a question." : "Add documents or wait for processing to finish. Availability updates automatically."}</p>}
+    {summary && summary.index.status !== "ready" && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-950" role="status">{summary.index.status === "failed" ? "Source indexing failed. Review your documents. The application owner needs to restore indexing before you can ask questions." : "Add documents or wait for processing to finish. Availability updates automatically."}{" "}<button type="button" className="underline" onClick={onDocuments}>View documents</button>{" "}<button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Check readiness</button></p>}
     <form onSubmit={send} className="rounded-2xl border border-stone-300 bg-stone-50 p-3 shadow-sm focus-within:border-emerald-700">
       <label htmlFor="source-question" className="sr-only">{conversation ? "Ask a follow-up" : "Your question"}</label>
-      <textarea id="source-question" required maxLength={4000} rows={3} value={question} disabled={busy || running || pending !== null}
+      <textarea ref={composer} id="source-question" required maxLength={4000} rows={3} value={question} disabled={busy || running || pending !== null}
         placeholder={conversation ? "Ask a follow-up about your sources…" : "Ask anything about your documents…"}
         onChange={event => setQuestion(event.target.value)} className="max-h-36 w-full resize-y bg-transparent px-1 py-2 text-sm outline-none" />
       <div className="flex items-center justify-between gap-3">

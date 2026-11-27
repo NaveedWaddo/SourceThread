@@ -373,6 +373,9 @@ def verify(
             migration(["check"], env)
             migration(["downgrade", "0010_hybrid_indexing"], env)
             migration(["upgrade", "head"], env)
+            # Additional offline recovery cases each make a distinct admitted question.
+            if answers_only and not (live_answers or live_conversations):
+                settings.daily_question_limit = 20
             check_answers(
                 client,
                 target,

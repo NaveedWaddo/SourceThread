@@ -8,16 +8,15 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from sourcethread.ai.catalog import load_catalog
-from sourcethread.ai.contracts import ProviderError
 from sourcethread.ai.runtime import ModelRuntime
 from sourcethread.ai.settings import load_model_settings
 from sourcethread.answers import jobs
 from sourcethread.answers.checkpoints import checkpoints
+from sourcethread.answers.failures import failure_message
 from sourcethread.answers.workflow import Generator, execute
 from sourcethread.core.config import ConfigurationError, load_settings
 from sourcethread.db.runtime import create_database_engine
 from sourcethread.indexing.config import IndexSettings, profile
-from sourcethread.retrieval.contracts import RetrievalError
 from sourcethread.retrieval.repository import EvidenceRepository
 from sourcethread.retrieval.service import Retriever, chroma_factory
 
@@ -41,18 +40,7 @@ async def process_one(
     except jobs.LostLease:
         logger.info("Question %s lease lost; result discarded", job.id)
     except Exception as error:
-        if isinstance(error, RetrievalError):
-            message = (
-                "Sources are not ready or changed during processing. "
-                "Check indexing and submit again."
-            )
-        elif isinstance(error, (TimeoutError, ProviderError)):
-            message = "The model request failed or timed out. It was not automatically retried."
-        else:
-            message = (
-                "Answer processing failed. Check worker configuration and citation validation."
-            )
-        await jobs.fail(engine, job, message)
+        await jobs.fail(engine, job, failure_message(error))
         logger.warning("Question %s failed (%s)", job.id, type(error).__name__)
     return True
 

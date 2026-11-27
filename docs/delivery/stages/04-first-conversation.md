@@ -1,10 +1,10 @@
 # Stage 4 — First complete conversation
 
-Current follow-up: the owner committed S4-04 as `702ce23` on `feat/conversation-history` and requested continued work on that branch. Added `dev.ps1` for explicit paid-worker startup with locked dependencies, local target/port checks, storage/migrations/checkpoint setup, process logs and owned-process cleanup. Added a responsive conversation/chat/document workspace, opposing message bubbles, persistent composer, older-history scroll preservation and automatic processing/readiness refresh. No backend product API or document scope changed.
+Previous follow-up (committed as `40d7036`): the owner committed S4-04 as `702ce23` on `feat/conversation-history` and requested continued work on that branch. Added `dev.ps1` for explicit paid-worker startup with locked dependencies, local target/port checks, storage/migrations/checkpoint setup, process logs and owned-process cleanup. Added a responsive conversation/chat/document workspace, opposing message bubbles, persistent composer, older-history scroll preservation and automatic processing/readiness refresh. No backend product API or document scope changed.
 
-Verification for this follow-up: backend lint/format, strict typing and 91 tests passed; frontend lint/types, 29 tests and production build passed. Launcher `-Check` passed without starting application services or calling providers. Focused Windows tests verify occupied-port refusal and owned descendant cleanup without terminating unrelated processes. The initial cleanup test caught a startup race; processes are now created suspended, assigned to a Job Object and resumed before spawning children. Full paid-service startup and manual desktop/mobile UI review are pending; no browser automation or paid calls were run for this follow-up. Changes are left unstaged/uncommitted.
+Verification for that follow-up: backend lint/format, strict typing and 91 tests passed; frontend lint/types, 29 tests and production build passed. Launcher `-Check` passed without starting application services or calling providers. Focused Windows tests verify occupied-port refusal and owned descendant cleanup without terminating unrelated processes. The initial cleanup test caught a startup race; processes are now created suspended, assigned to a Job Object and resumed before spawning children. Full paid-service startup and manual desktop/mobile UI review are pending; no browser automation or paid calls were run for that follow-up.
 
-Suggested commit: `feat(dev): add unified startup and a three-panel chat workspace`. Review paths: `.gitignore`, `README.md`, `dev.ps1`, `apps/backend/scripts/dev.py`, `apps/backend/scripts/dev_processes.py`, `apps/backend/tests/test_dev_launcher.py`, `apps/web/src/app/collections/page.tsx`, `apps/web/src/app/collections/questions.tsx`, `apps/web/src/app/collections/run-answer.tsx`, `apps/web/src/app/collections/workspace.module.css`, `docs/development/local-development.md`, and this stage tracker. After owner review/commit, push this branch and open/update its PR; merge after review and manual startup/UI checks. No Git publication is part of this implementation approval.
+Current work: S4-05 tasks 1–2; see the recovery record below. No Git publication is part of implementation approval.
 
 | Task | Outcome | Status |
 | --- | --- | --- |
@@ -15,8 +15,8 @@ Suggested commit: `feat(dev): add unified startup and a three-panel chat workspa
 | S4-02c | Authorized hybrid retrieval with rank fusion | Done — merged in PR #17 |
 | S4-02d | Worker/LangGraph execution and saved cited answers | Done — merged in PR #18 |
 | S4-03 | Submit questions and display cited answers in the UI | Merged in PR #18 — manual UI review not reported; SSE deferred |
-| S4-04 | Reopen conversations and ask follow-up questions | Review — implemented, script-verified; uncommitted |
-| S4-05 | Verify evidence integrity and execution failure recovery | Planned |
+| S4-04 | Reopen conversations and ask follow-up questions | Committed as `702ce23`; manual UI review pending |
+| S4-05 | Verify evidence integrity and execution failure recovery | Review — tasks 1–2 implemented and script-verified; manual acceptance pending |
 
 S4-01 implements question admission, stored runs and allowance inspection in the backend. The owner selected five accepted questions per day, resetting at midnight India time. `DAILY_QUESTION_LIMIT` changes the limit. A request key belongs to an account and is bound to the submitted question and collection. Replays return the same run even after the allowance is exhausted or a new day begins.
 
@@ -100,4 +100,31 @@ docs/decisions/0006-cited-answer-execution.md
 docs/delivery/roadmap.md
 docs/delivery/stages/04-first-conversation.md
 docs/development/local-development.md
+```
+
+### S4-05 — Failure messages and focused recovery checks (tasks 1–2)
+
+27 November: added safe, distinct messages for model access/limits, timeouts, unknown generation outcomes, unavailable or changed sources and rejected answer output. Failed answers offer **Use question again** (fills the composer; explicit submission uses a new allowance slot) and **View documents**. Indexing failures explain the operator recovery requirement and offer a readiness refresh. Expired sessions stop polling and hide the workspace with a sign-in link; an uncertain submission retains its original key across sign-in. Existing lease fencing, source invalidation and explicit retry policy are preserved. No schema change.
+
+Checks passed: backend entry point (Ruff, formatting, strict typing, 108 tests); frontend `check:quick` (lint/types, 32 tests), plus targeted lint after the final session-key change; `check_database.py --answers-only` and `--questions-only`. Disposable checks cover concurrent duplicate submissions/quota, expired-session read/write rejection, interruption before generation, unknown outcome without another call, resuming saved results, stale lease writes, model access/rate/timeout failures, invalid citations and source refresh/deletion during generation. Synthetic providers only; temporary databases/vector collections removed. Existing running services were left running. No paid calls, browser automation, CI or development DB migration occurred.
+
+Task 3/manual acceptance remains pending: recovery buttons on desktop/mobile, sign-in recovery and the existing source/citation checklist in the setup guide. Stage 4 is not yet signed off. The owner subsequently authorized committing, pushing and PR integration of the work on `feat/conversation-history`; this development integration does not claim manual acceptance or release readiness.
+
+Commit scope: `fix(answers): clarify failures and verify recovery paths` (body: `S4-05 tasks 1–2`). The PR also includes the existing saved-conversation and development-workspace commits; preserve this meaningful commit series. Reviewed paths for the recovery commit:
+
+```text
+apps/backend/src/sourcethread/answers/failures.py
+apps/backend/src/sourcethread/answers/__main__.py
+apps/backend/src/sourcethread/answers/jobs.py
+apps/backend/src/sourcethread/answers/workflow.py
+apps/backend/scripts/check_answers.py
+apps/backend/scripts/check_database.py
+apps/backend/scripts/check_question_admission.py
+apps/backend/tests/test_answers.py
+apps/web/src/app/collections/questions.tsx
+apps/web/src/app/collections/run-answer.tsx
+apps/web/src/lib/question-requests.ts
+apps/web/tests/question-requests.test.ts
+docs/development/local-development.md
+docs/delivery/stages/04-first-conversation.md
 ```

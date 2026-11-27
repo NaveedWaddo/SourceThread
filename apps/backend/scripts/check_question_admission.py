@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from sourcethread.api.questions import allowance_day
+from sourcethread.core.auth import digest
 from sourcethread.core.config import Settings
 
 
@@ -59,6 +60,7 @@ def check_questions(client: TestClient, target: Engine, settings: Settings) -> N
     assert len({run_id for _, run_id in repeated}) == 1
     run_id = repeated[0][1]
     assert client.get(quota, headers=owner).json()["used"] == 1
+
     assert client.get(path + "/" + run_id, headers=owner).json()["question"] == payload["question"]
     assert client.get(path + "/" + run_id, headers=other).status_code == 404
     assert client.get(another_path + "/" + run_id, headers=owner).status_code == 404
@@ -122,3 +124,23 @@ def check_questions(client: TestClient, target: Engine, settings: Settings) -> N
     assert client.get(quota, headers=owner).json()["used"] == 0
     assert client.post(path, headers=new_headers, json=payload).status_code == 201
     assert client.get(quota, headers=owner).json()["used"] == 1
+
+    # Expiration must reject reads, replays and new admissions without consuming quota.
+    with target.begin() as db:
+        count = db.scalar(text("SELECT count(*) FROM app.question_runs"))
+        db.execute(
+            text(
+                "UPDATE app.login_sessions SET expires_at=now()-interval '1 second' "
+                "WHERE token_digest=:digest"
+            ),
+            {"digest": digest(owner["Authorization"].removeprefix("Bearer "))},
+        )
+    for url in [quota, path + "/" + run_id, f"/api/v1/collections/{collection}/conversations"]:
+        assert client.get(url, headers=owner).status_code == 401
+    for key in [new_headers["Idempotency-Key"], str(uuid4())]:
+        assert (
+            client.post(path, headers=owner | {"Idempotency-Key": key}, json=payload).status_code
+            == 401
+        )
+    with target.connect() as db:
+        assert db.scalar(text("SELECT count(*) FROM app.question_runs")) == count
