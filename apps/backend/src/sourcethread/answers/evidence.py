@@ -46,7 +46,7 @@ INVALIDATE_ANSWERS = text("""
         failure='A source used by this answer changed or was deleted. Submit a new question.',
         answer=NULL, execution=execution-'result', lease_id=NULL, lease_until=NULL,
         finished_at=clock_timestamp()
-    WHERE q.collection_id=:collection_id AND EXISTS (
+    WHERE q.collection_id=:collection_id AND q.status<>'cancelled' AND EXISTS (
         SELECT 1 FROM jsonb_array_elements(COALESCE(q.execution->'references','[]'::jsonb)) r
         WHERE r->>'source_id'=CAST(:source_id AS text))
 """)

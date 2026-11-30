@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: Stage 4 cited answers and polling are merged through PR #18. Saved conversation history and follow-up context are implemented for review; evidence/recovery verification is next. Manual UI checks remain pending.
+Status: The Stage 4 conversation milestone is accepted through PR #19 and owner-reported manual UI verification. Stage 5 live progress delivery and cancellation are implemented for review on `feat/live-answer-updates`. See the [Stage 5 tracker](stages/05-product-capabilities.md); token streaming remains deferred.
 
 Related: [PRD](../product/prd.md) · [Journeys](../product/user-journeys.md) · [Architecture](../design/architecture.md) · [Task template](task-template.md) · [Stage 1 tasks](stages/01-foundation.md)
 
@@ -81,4 +81,4 @@ Completed preparation: product brief, high-level PRD, user journeys, proposed ar
 
 Accounts and private collections merged in PR #8. CI/CD is deferred to Stage 7. Stage 4 admission and provider integrations are merged; Stages 5–7 remain planned.
 
-Review authorized hybrid retrieval (S4-02c), then implement LangGraph execution (S4-02d). See the [Stage 3 tracker](stages/03-source-ingestion.md) and authoritative [Stage 4 tracker](stages/04-first-conversation.md).
+Next, review and manually verify S5-01/02, then plan model selection. Investigation/reporting, controlled memory, routing/fallback and caching remain later increments. See the [Stage 5 tracker](stages/05-product-capabilities.md) and [Stage 4 tracker](stages/04-first-conversation.md) for evidence and remaining launcher verification.

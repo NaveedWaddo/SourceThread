@@ -21,11 +21,26 @@ async function forward(request: Request, mutation: boolean) {
     if ((conversation !== null && !isUuid(conversation)) || (before !== null && !isUuid(before))) return json({ error: "Invalid history address." }, 400);
     const origin = validateApiOrigin(process.env.API_ORIGIN);
     const headers = { Authorization: "Bearer " + session.token, Accept: "application/json" };
-    const call = (path: string, init?: RequestInit) => fetch(new URL("/api/v1" + path, origin), {
-      ...init, headers: { ...headers, ...init?.headers }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
+    const call = (path: string, init?: RequestInit, streaming = false) => fetch(new URL("/api/v1" + path, origin), {
+      ...init, headers: { ...headers, ...init?.headers }, cache: "no-store", redirect: "error",
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(streaming ? 45_000 : 10_000)]),
     });
     let response: Response;
-    if (mutation) {
+    if (mutation && params.get("action") === "cancel") {
+      if (!run) return json({ error: "Invalid question address." }, 400);
+      response = await call(`/collections/${collection}/questions/${run}/cancel`, { method: "POST" });
+    } else if (!mutation && run && params.get("view") === "events") {
+      response = await call(`/collections/${collection}/questions/${run}/events`, { headers: { Accept: "text/event-stream" } }, true);
+      if (response.ok) {
+        if (!response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
+          await response.body?.cancel();
+          return json({ error: "Live updates are unavailable." }, 503);
+        }
+        return new Response(response.body, { headers: {
+          "Content-Type": "text/event-stream", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no",
+        } });
+      }
+    } else if (mutation) {
       if (Number(request.headers.get("content-length") ?? 0) > 20000) return json({ error: "Question too large." }, 413);
       const raw = await request.text();
       if (raw.length > 20000) return json({ error: "Question too large." }, 413);

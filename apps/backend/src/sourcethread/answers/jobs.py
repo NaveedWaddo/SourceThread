@@ -1,5 +1,7 @@
 """Question leases and a durable journal around billable external operations."""
 
+import asyncio
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
@@ -39,6 +41,36 @@ class Job:
 
 class LostLease(RuntimeError):
     pass
+
+
+async def ensure_owned(engine: AsyncEngine, job: Job) -> None:
+    async with engine.connect() as db:
+        exists = await db.scalar(
+            text("""
+            SELECT 1 FROM app.question_runs WHERE id=:id AND status='running'
+              AND lease_id=:lease AND lease_until>clock_timestamp()
+        """),
+            {"id": job.id, "lease": job.lease},
+        )
+    if exists is None:
+        raise LostLease()
+
+
+async def while_owned(engine: AsyncEngine, job: Job, work: Awaitable[None]) -> None:
+    async def monitor() -> None:
+        while True:
+            await asyncio.sleep(1)
+            await ensure_owned(engine, job)
+
+    task, guard = asyncio.ensure_future(work), asyncio.create_task(monitor())
+    try:
+        done, _ = await asyncio.wait((task, guard), return_when=asyncio.FIRST_COMPLETED)
+        # Prefer a completed workflow if it raced with its own terminal lease clearance.
+        await (task if task in done else guard)
+    finally:
+        task.cancel()
+        guard.cancel()
+        await asyncio.gather(task, guard, return_exceptions=True)
 
 
 async def claim(engine: AsyncEngine) -> Job | None:

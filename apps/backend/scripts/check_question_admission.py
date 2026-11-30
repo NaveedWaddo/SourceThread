@@ -137,6 +137,8 @@ def check_questions(client: TestClient, target: Engine, settings: Settings) -> N
         )
     for url in [quota, path + "/" + run_id, f"/api/v1/collections/{collection}/conversations"]:
         assert client.get(url, headers=owner).status_code == 401
+    assert client.get(path + "/" + run_id + "/events", headers=owner).status_code == 401
+    assert client.post(path + "/" + run_id + "/cancel", headers=owner).status_code == 401
     for key in [new_headers["Idempotency-Key"], str(uuid4())]:
         assert (
             client.post(path, headers=owner | {"Idempotency-Key": key}, json=payload).status_code

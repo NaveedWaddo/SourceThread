@@ -94,6 +94,7 @@ async def execute(
     checkpointer: BaseCheckpointSaver[str],
 ) -> None:
     async def retrieve(_: State) -> State:
+        await jobs.ensure_owned(engine, job)
         if job.execution.workflow != WORKFLOW:
             raise ValueError("Unsupported workflow version")
         if not job.execution.retrieved:

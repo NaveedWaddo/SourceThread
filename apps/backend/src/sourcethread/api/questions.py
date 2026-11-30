@@ -46,7 +46,7 @@ class RunView(BaseModel):
     collection_id: UUID
     conversation_id: UUID
     question: str
-    status: Literal["accepted", "queued", "running", "completed", "failed"]
+    status: Literal["accepted", "queued", "running", "completed", "failed", "cancelled"]
     created_at: datetime
     phase: str
     failure: str | None = None

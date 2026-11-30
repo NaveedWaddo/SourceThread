@@ -5,7 +5,7 @@ import type { Run } from "@/lib/questions";
 const phases: Record<string, string> = {
   queued: "Waiting for processing…", retrieving: "Finding relevant sources…",
   generating: "Writing an answer…", validating: "Checking citations…",
-  complete: "Answer ready", failed: "Question failed",
+  complete: "Answer ready", failed: "Question failed", cancelled: "Response stopped",
 };
 
 export function RunAnswer({ run, onReuse, onDocuments }: { run: Run; onReuse?: () => void; onDocuments: () => void }) {
@@ -18,7 +18,8 @@ export function RunAnswer({ run, onReuse, onDocuments }: { run: Run; onReuse?: (
     <p className="text-xs font-semibold text-emerald-900">SourceThread</p>
     <p className="mt-2 text-xs text-stone-500" role="status">{run.status === "accepted" ? "This older question was saved before processing was enabled. Submit a new question to generate an answer." : phases[run.phase] ?? run.status}</p>
     {run.failure && <p className="mt-3" role="alert">{run.failure}</p>}
-    {run.status === "failed" && <div className="mt-3 text-sm">
+    {run.status === "cancelled" && <p className="mt-3">You stopped this response. No answer was published. This question still counts toward your daily allowance.</p>}
+    {(run.status === "failed" || run.status === "cancelled") && <div className="mt-3 text-sm">
       <div className="flex flex-wrap gap-4">
         <button type="button" disabled={!onReuse} onClick={onReuse} className="underline disabled:opacity-50">Use question again</button>
         <button type="button" onClick={onDocuments} className="underline">View documents</button>

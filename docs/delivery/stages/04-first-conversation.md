@@ -4,7 +4,7 @@ Previous follow-up (committed as `40d7036`): the owner committed S4-04 as `702ce
 
 Verification for that follow-up: backend lint/format, strict typing and 91 tests passed; frontend lint/types, 29 tests and production build passed. Launcher `-Check` passed without starting application services or calling providers. Focused Windows tests verify occupied-port refusal and owned descendant cleanup without terminating unrelated processes. The initial cleanup test caught a startup race; processes are now created suspended, assigned to a Job Object and resumed before spawning children. Full paid-service startup and manual desktop/mobile UI review are pending; no browser automation or paid calls were run for that follow-up.
 
-Current work: S4-05 tasks 1–2; see the recovery record below. No Git publication is part of implementation approval.
+Current status: PR #19 merged as `292f4b6`. The owner subsequently reported the manual UI check complete. The Stage 4 polling-based conversation milestone is accepted; SSE remains deferred. Full paid-service launcher startup has not been separately confirmed. Next: propose Stage 5 tasks before implementation.
 
 | Task | Outcome | Status |
 | --- | --- | --- |
@@ -14,9 +14,9 @@ Current work: S4-05 tasks 1–2; see the recovery record below. No Git publicati
 | S4-02b | Azure embeddings, Chroma and BM25 source indexing | Done — checks passed; owner authorized integration into main |
 | S4-02c | Authorized hybrid retrieval with rank fusion | Done — merged in PR #17 |
 | S4-02d | Worker/LangGraph execution and saved cited answers | Done — merged in PR #18 |
-| S4-03 | Submit questions and display cited answers in the UI | Merged in PR #18 — manual UI review not reported; SSE deferred |
-| S4-04 | Reopen conversations and ask follow-up questions | Committed as `702ce23`; manual UI review pending |
-| S4-05 | Verify evidence integrity and execution failure recovery | Review — tasks 1–2 implemented and script-verified; manual acceptance pending |
+| S4-03 | Submit questions and display cited answers in the UI | Done — merged; manual UI check owner-reported; SSE deferred |
+| S4-04 | Reopen conversations and ask follow-up questions | Done — merged in PR #19; manual UI check owner-reported |
+| S4-05 | Verify evidence integrity and execution failure recovery | Done — merged in PR #19; scripted checks passed and manual UI check owner-reported |
 
 S4-01 implements question admission, stored runs and allowance inspection in the backend. The owner selected five accepted questions per day, resetting at midnight India time. `DAILY_QUESTION_LIMIT` changes the limit. A request key belongs to an account and is bound to the submitted question and collection. Replays return the same run even after the allowance is exhausted or a new day begins.
 
@@ -108,7 +108,7 @@ docs/development/local-development.md
 
 Checks passed: backend entry point (Ruff, formatting, strict typing, 108 tests); frontend `check:quick` (lint/types, 32 tests), plus targeted lint after the final session-key change; `check_database.py --answers-only` and `--questions-only`. Disposable checks cover concurrent duplicate submissions/quota, expired-session read/write rejection, interruption before generation, unknown outcome without another call, resuming saved results, stale lease writes, model access/rate/timeout failures, invalid citations and source refresh/deletion during generation. Synthetic providers only; temporary databases/vector collections removed. Existing running services were left running. No paid calls, browser automation, CI or development DB migration occurred.
 
-Task 3/manual acceptance remains pending: recovery buttons on desktop/mobile, sign-in recovery and the existing source/citation checklist in the setup guide. Stage 4 is not yet signed off. The owner subsequently authorized committing, pushing and PR integration of the work on `feat/conversation-history`; this development integration does not claim manual acceptance or release readiness.
+At implementation handoff, manual acceptance was pending. The owner then authorized Git integration (PR #19) and subsequently reported the manual UI check complete. This is owner-reported evidence, not an automated visual check or production release approval.
 
 Commit scope: `fix(answers): clarify failures and verify recovery paths` (body: `S4-05 tasks 1–2`). The PR also includes the existing saved-conversation and development-workspace commits; preserve this meaningful commit series. Reviewed paths for the recovery commit:
 

@@ -479,6 +479,21 @@ For failed indexing, review document extraction first. The application owner mus
 
 Manual checks pending: on a failed answer, verify **Use question again** fills the composer without submitting or consuming quota; verify **View documents** works on narrow and wide screens; sign out in another tab and refresh question status, then confirm the sign-in prompt replaces the workspace. Reopen the same collection after sign-in to retry any unconfirmed submission.
 
+### Live answer updates and Stop (S5-01/02)
+
+Stop the API and answer workers, then apply the new migration before restarting:
+
+```powershell
+$uv = "$env:LOCALAPPDATA\SourceThread\tools\uv-0.13.7\uv.exe"
+& $uv run --project apps/backend --locked alembic -c apps/backend/alembic.ini upgrade head
+```
+
+The unified development launcher also applies migration `0013_question_cancellation` on startup. No new services, credentials or model deployments are required. Active answers now use SSE for progress and the validated final answer; source readiness still refreshes separately. A disconnected stream reconnects to current state without submitting another question. After repeated connection failures, use **Refresh status**. Leaving a chat does not stop its worker.
+
+**Stop response** cancels a queued/running answer. The question remains in history and daily usage; requests already sent to a provider may still be billed. If completion won the race, its completed answer remains. The control is safe to retry if its response is lost. Downgrading below 0013 is deliberately blocked while cancelled records exist.
+
+Manual checks pending for these new features: ask a question and observe live phases/final citations; reload or switch away/back during processing; stop a queued or running answer and reopen it to confirm **Response stopped**; briefly disconnect networking and verify reconnect/manual refresh; sign out in another tab and verify the live workspace prompts for sign-in. Prior Stage 4 UI acceptance does not verify these new controls. Scripted checks: backend `check.py`, frontend `check:quick`, and disposable database `--answers-only`/`--questions-only` checks.
+
 ## 10. Review and commit
 
 For future tasks, leave changes unstaged and uncommitted until the owner reviews and explicitly authorizes committing. Inspect tracked edits with `git diff`; new files need opening individually or reviewing in the editor's Source Control view because ordinary `git diff` does not show their contents.

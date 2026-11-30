@@ -113,7 +113,7 @@ class QuestionRun(Base):
         ),
         CheckConstraint("length(btrim(question)) BETWEEN 1 AND 4000", name="ck_question_runs_text"),
         CheckConstraint(
-            "status IN ('accepted','queued','running','completed','failed')",
+            "status IN ('accepted','queued','running','completed','failed','cancelled')",
             name="ck_question_runs_status",
         ),
         CheckConstraint(
