@@ -37,7 +37,7 @@ export function RunAnswer({ run, onReuse, onDocuments }: { run: Run; onReuse?: (
         {c.citation_url && /^https?:\/\//i.test(c.citation_url) && <a href={c.citation_url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm text-emerald-900 underline">Open original web page</a>}
       </details>)}
     </div>}
-    {run.model && run.answer && <p className="mt-4 text-xs text-stone-600">Generated with {run.model}. Check the cited passages for accuracy.</p>}
+    {run.model && <p className="mt-4 text-xs text-stone-600">{run.generated && run.answer ? "Generated with" : "Selected model:"} {run.model}{run.provider ? ` · ${run.provider === "bedrock" ? "AWS" : "Azure"}` : ""}.{run.answer ? " Check the cited passages for accuracy." : ""}</p>}
     </div></div>
   </article>;
 }

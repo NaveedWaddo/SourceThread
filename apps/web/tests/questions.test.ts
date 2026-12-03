@@ -1,12 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { active, isRun, isHistory, isConversationPage, pendingFrom } from "../src/lib/questions.ts";
+import { active, isRun, isHistory, isConversationPage, isModelMenu, pendingFrom } from "../src/lib/questions.ts";
 
 const id = "c6e71d09-012e-4a85-8be0-ed8ee0dc220a";
 const run = { id, collection_id: id, conversation_id: id, question: "What?", status: "completed", phase: "complete",
   failure: null, model: "GPT-5.4 mini", answer: { outcome: "answered", parts: [{ text: "Evidence", citations: ["S1"] }] },
   citations: [{ label: "S1", passage_id: id, filename: "note.txt", body: "Evidence", page_number: null,
     citation_url: null, start_line: 1, end_line: 2 }] };
+
+test("model choices require a valid default, unique identifiers and known providers", () => {
+  const model = { id: "azure-gpt-54-mini", name: "Mini", provider: "azure_openai" };
+  assert.equal(isModelMenu({ items: [model], default_id: model.id }), true);
+  assert.equal(isModelMenu({ items: [], default_id: null }), true);
+  assert.equal(isModelMenu({ items: [], default_id: model.id }), false);
+  assert.equal(isModelMenu({ items: [model, model], default_id: model.id }), false);
+  assert.equal(isModelMenu({ items: [{ ...model, provider: "custom" }], default_id: null }), false);
+});
+
+test("uncertain submissions preserve selected model without silently substituting it", () => {
+  const saved = { key: id, question: "What?", model_id: "bedrock-nova-lite" };
+  assert.deepEqual(pendingFrom(JSON.stringify(saved)), saved);
+  assert.equal(pendingFrom(JSON.stringify({ ...saved, model_id: "https://untrusted.example" })), null);
+  assert.equal(isRun({ ...run, model_id: "bedrock-nova-lite", provider: "bedrock", generated: true }), true);
+  assert.equal(isRun({ ...run, model_id: "bad url", provider: "bedrock" }), false);
+});
 
 test("answers must reference available citation labels", () => {
   assert.equal(isRun(run), true);

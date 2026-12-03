@@ -9,11 +9,12 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 
-from sourcethread.ai.catalog import load_catalog
+from sourcethread.ai.contracts import Provider
 from sourcethread.answers.contracts import Answer, Citation
 from sourcethread.answers.evidence import resolve
 from sourcethread.answers.jobs import Execution
 from sourcethread.api.accounts import Owner, Session
+from sourcethread.api.models import configured_models
 from sourcethread.api.sources import require_collection
 from sourcethread.db.models import Account, Conversation, QuestionRun
 from sourcethread.retrieval.contracts import RetrievalError
@@ -27,6 +28,7 @@ class QuestionInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: UUID | None = None
+    model_id: str | None = Field(default=None, max_length=100, pattern=r"^[a-z][a-z0-9-]+$")
 
     @field_validator("question")
     @classmethod
@@ -53,6 +55,9 @@ class RunView(BaseModel):
     answer: Answer | None = None
     citations: list[Citation] = Field(default_factory=list)
     model: str | None = None
+    model_id: str | None = None
+    provider: Provider | None = None
+    generated: bool = False
     usage: dict[str, object] = Field(default_factory=dict)
 
 
@@ -61,6 +66,9 @@ async def view(run: QuestionRun, owner: UUID, session: Session) -> RunView:
     if run.execution:
         execution = Execution.model_validate(run.execution)
         result.model = execution.model.name
+        result.model_id = execution.model.id
+        result.provider = execution.model.provider
+        result.generated = "generation" in execution.usage
         result.usage = execution.usage
         if result.answer:
             try:
@@ -149,12 +157,19 @@ async def submit_question(
         existing.collection_id != collection_id
         or existing.question != payload.question
         or (
+            payload.model_id is not None
+            and (
+                not existing.execution
+                or Execution.model_validate(existing.execution).model.id != payload.model_id
+            )
+        )
+        or (
             payload.conversation_id is not None
             and existing.conversation_id != payload.conversation_id
         )
     ):
         raise HTTPException(
-            409, "This request key was already used for a different question or collection."
+            409, "This request key was already used for a different question, collection or model."
         )
     day, now, allowance = await current_allowance(
         owner, session, request.app.state.settings.daily_question_limit
@@ -183,7 +198,17 @@ async def submit_question(
             },
             headers={"Retry-After": str(max(1, ceil((allowance.resets_at - now).total_seconds())))},
         )
-    catalog = load_catalog()
+    catalog, choices = configured_models()
+    model = next(
+        (
+            entry
+            for entry in choices
+            if entry.id == (payload.model_id or catalog.default_generation)
+        ),
+        None,
+    )
+    if model is None:
+        raise HTTPException(422, "Selected generation model is unavailable. Refresh model choices.")
     conversation_id = payload.conversation_id
     if conversation_id is None:
         conversation = Conversation(
@@ -217,7 +242,7 @@ async def submit_question(
         created_at=now,
         status="queued",
         execution=Execution(
-            model=catalog.select(catalog.default_generation, "generation"),
+            model=model,
             context_run_ids=list(reversed(context_ids)),
         ).model_dump(mode="json"),
     )

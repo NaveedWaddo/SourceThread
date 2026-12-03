@@ -2,7 +2,7 @@
 
 Date: 8 November 2026
 
-Status: The Stage 4 conversation milestone is accepted through PR #19 and owner-reported manual UI verification. Stage 5 live progress delivery and cancellation are implemented for review on `feat/live-answer-updates`. See the [Stage 5 tracker](stages/05-product-capabilities.md); token streaming remains deferred.
+Status: The Stage 4 conversation milestone is accepted through PR #19 and owner-reported manual UI verification. Stage 5 live delivery/cancellation are in open, unmerged PR #20. Model selection is implemented for review on the dependent `feat/model-selection` branch; the owner authorized commit/push and a dependent PR on 3 December. Both PRs must remain unmerged pending further authorization. See the [Stage 5 tracker](stages/05-product-capabilities.md); token streaming remains deferred.
 
 Related: [PRD](../product/prd.md) · [Journeys](../product/user-journeys.md) · [Architecture](../design/architecture.md) · [Task template](task-template.md) · [Stage 1 tasks](stages/01-foundation.md)
 
@@ -79,6 +79,6 @@ For routine tasks, a short stage entry with the outcome, check result, and any o
 
 Completed preparation: product brief, high-level PRD, user journeys, proposed architecture, initial ADRs, experiment backlog, and Git conventions. S1-01 completed the accepted foundation design and ADR-004 on 9 November 2026. S1-02 now supplies separately runnable web/API skeletons, dependency locks, configuration validation, request diagnostics, and local verification.
 
-Accounts and private collections merged in PR #8. CI/CD is deferred to Stage 7. Stage 4 admission and provider integrations are merged; Stages 5–7 remain planned.
+Accounts and private collections merged in PR #8. CI/CD is deferred to Stage 7. Stage 4 is integrated; Stage 5 is in progress and Stages 6–7 remain planned.
 
-Next, review and manually verify S5-01/02, then plan model selection. Investigation/reporting, controlled memory, routing/fallback and caching remain later increments. See the [Stage 5 tracker](stages/05-product-capabilities.md) and [Stage 4 tracker](stages/04-first-conversation.md) for evidence and remaining launcher verification.
+Next, review and manually verify S5-01/02 and S5-03. Investigation/reporting, controlled memory, routing/fallback and caching remain later increments. See the [Stage 5 tracker](stages/05-product-capabilities.md) and [Stage 4 tracker](stages/04-first-conversation.md) for evidence and remaining launcher verification.

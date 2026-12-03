@@ -494,6 +494,12 @@ The unified development launcher also applies migration `0013_question_cancellat
 
 Manual checks pending for these new features: ask a question and observe live phases/final citations; reload or switch away/back during processing; stop a queued or running answer and reopen it to confirm **Response stopped**; briefly disconnect networking and verify reconnect/manual refresh; sign out in another tab and verify the live workspace prompts for sign-in. Prior Stage 4 UI acceptance does not verify these new controls. Scripted checks: backend `check.py`, frontend `check:quick`, and disposable database `--answers-only`/`--questions-only` checks.
 
+### Choosing an answer model (S5-03)
+
+Use **Answer model** in the composer. GPT-5.4 mini remains the catalog default. Azure mini/nano and AWS Nova Micro/Lite appear when their generation entries and corresponding `AI_AZURE_ENABLED` / `AI_BEDROCK_ENABLED` flags are enabled. API and workers must use the same catalog and provider configuration. The menu does not test credentials or cloud permissions. Azure embeddings remain required for hybrid retrieval even when AWS generates the answer. To add a supported-provider model, add its deployment metadata to `apps/backend/src/sourcethread/ai/models.json` and restart API/workers; a new provider still requires an adapter.
+
+Selection applies per submitted question, including follow-ups. Unconfirmed submissions keep their original model; their selector is locked until confirmed/rejected. Disabling a model prevents new admissions but does not prevent replaying an existing request key. Changing the same key to a different model returns a conflict. No automatic routing/fallback or new migration is introduced. Manual check: choose an Azure model, ask a question, then choose AWS for a follow-up and confirm each saved answer shows its own model/provider. Empty or unavailable choices should block new submissions without hiding existing history.
+
 ## 10. Review and commit
 
 For future tasks, leave changes unstaged and uncommitted until the owner reviews and explicitly authorizes committing. Inspect tracked edits with `git diff`; new files need opening individually or reviewing in the editor's Source Control view because ordinary `git diff` does not show their contents.

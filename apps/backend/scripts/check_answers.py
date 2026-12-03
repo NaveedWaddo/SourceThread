@@ -36,6 +36,7 @@ DOCUMENT = "Cache entries expire after sixty seconds. PostgreSQL is the authorit
 class SyntheticGeneration:
     def __init__(self) -> None:
         self.calls = 0
+        self.expected_model_id = "azure-gpt-54-mini"
         self.output = (
             '{"outcome":"answered","parts":[{"text":"Sixty seconds.","citations":["S1"]}]}'
         )
@@ -45,15 +46,20 @@ class SyntheticGeneration:
     ) -> GenerationResult:
         self.calls += 1
         assert DOCUMENT in request.messages[0].text
-        assert model_id == "azure-gpt-54-mini"
+        assert model_id == self.expected_model_id
+        assert (
+            request.max_output_tokens
+            <= load_catalog().select(model_id, "generation").max_output_tokens
+        )
         return self.result()
 
     def result(self) -> GenerationResult:
+        model = load_catalog().select(self.expected_model_id, "generation")
         return GenerationResult(
-            catalog_id="azure-gpt-54-mini",
-            provider="azure_openai",
-            target="gpt-5.4-mini",
-            configured_version="2026-03-17",
+            catalog_id=model.id,
+            provider=model.provider,
+            target=model.target,
+            configured_version=model.version,
             text=self.output,
             outcome="completed",
             usage=Usage(input_tokens=10, output_tokens=10),
@@ -84,13 +90,15 @@ def check_answers(
         assert ingest(engine)
 
     def submit(
-        question: str = "When do cache entries expire?", conversation_id: str | None = None
+        question: str = "When do cache entries expire?",
+        conversation_id: str | None = None,
+        model_id: str | None = None,
     ) -> str:
         key = str(uuid4())
         response = client.post(
             root + "/questions",
             headers=owner | {"Idempotency-Key": key},
-            json={"question": question, "conversation_id": conversation_id},
+            json={"question": question, "conversation_id": conversation_id, "model_id": model_id},
         )
         assert response.status_code == 201
         run = response.json()["run"]
@@ -98,7 +106,7 @@ def check_answers(
         replay = client.post(
             root + "/questions",
             headers=owner | {"Idempotency-Key": key},
-            json={"question": question, "conversation_id": conversation_id},
+            json={"question": question, "conversation_id": conversation_id, "model_id": model_id},
         )
         assert replay.status_code == 200 and replay.json()["run"]["id"] == run["id"]
         return str(run["id"])
@@ -338,6 +346,26 @@ def check_answers(
                     assert await process_one(async_engine, retriever, fake, saver)
                 assert read(cancelled_before_publish)["status"] == "cancelled"
                 assert read(cancelled_before_publish)["answer"] is None
+
+                for model_id in ["azure-gpt-54-nano", "bedrock-nova-micro", "bedrock-nova-lite"]:
+                    fake.expected_model_id = model_id
+                    selected = submit(
+                        conversation_id=str(read(first)["conversation_id"]), model_id=model_id
+                    )
+                    assert await process_one(async_engine, retriever, fake, saver)
+                    result = read(selected)
+                    assert result["status"] == "completed" and result["model_id"] == model_id
+                    assert result["generated"] is True
+                    assert result["provider"] == (
+                        "bedrock" if model_id.startswith("bedrock") else "azure_openai"
+                    )
+                fake.expected_model_id = "azure-gpt-54-mini"
+
+                mismatched = submit()
+                wrong_result = fake.result().model_copy(update={"catalog_id": "bedrock-nova-lite"})
+                with patch.object(fake, "generate", return_value=wrong_result):
+                    assert await process_one(async_engine, retriever, fake, saver)
+                assert read(mismatched)["status"] == "failed" and read(mismatched)["answer"] is None
 
                 for error in [
                     ProviderError("authentication"),

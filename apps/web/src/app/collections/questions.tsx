@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styles from "./workspace.module.css";
 import {
-  active, applyRunSnapshot, isConversationPage, isHistory, isRun, isSummary, isUuid, pendingFrom,
-  type Conversation, type Page, type Pending, type Run, type Summary,
+  active, applyRunSnapshot, isConversationPage, isHistory, isModelMenu, isRun, isSummary, isUuid, pendingFrom,
+  type Conversation, type ModelMenu, type Page, type Pending, type Run, type Summary,
 } from "@/lib/questions";
 import { RunAnswer } from "./run-answer";
 import { QuestionRequestError, readQuestions as read, rejectedSubmission } from "@/lib/question-requests";
@@ -138,6 +138,9 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
   const [olderBusy, setOlderBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [liveMessage, setLiveMessage] = useState("");
+  const [models, setModels] = useState<ModelMenu | null>(null);
+  const [modelId, setModelId] = useState("");
+  const [modelError, setModelError] = useState("");
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const alive = useRef(false);
@@ -160,6 +163,26 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
     alive.current = true;
     return () => { alive.current = false; };
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadModels() {
+      try {
+        const menu = await read(`${endpoint}&view=models`, controller.signal);
+        if (!isModelMenu(menu)) throw new Error("Invalid model choices.");
+        if (controller.signal.aborted) return;
+        setModels(menu); setModelError("");
+        // Keep an explicit choice even when disabled; ask the user to choose again.
+        setModelId(previous => previous || menu.default_id || "");
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        if (cause instanceof QuestionRequestError && cause.status === 401) onExpired();
+        else { setModels(null); setModelError("Model choices are unavailable. Refresh to try again."); }
+      }
+    }
+    void loadModels();
+    return () => controller.abort();
+  }, [endpoint, onExpired, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -291,10 +314,10 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
   }
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (!loaded || busy || running) return;
+    if (!loaded || busy || running || (!pending && !models?.items.some(model => model.id === modelId))) return;
     requestEpoch.current += 1;
     nearBottom.current = true;
-    const submission: Pending = pending ?? { key: crypto.randomUUID(), question: question.trim(), conversation_id: conversation };
+    const submission: Pending = pending ?? { key: crypto.randomUUID(), question: question.trim(), conversation_id: conversation, model_id: modelId };
     setBusy(true); setError("");
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(submission)); setPending(submission);
@@ -309,6 +332,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
       }
       if (typeof data !== "object" || data === null || !("run" in data) || !isRun(data.run)
         || data.run.collection_id !== collection || data.run.question !== submission.question
+        || (submission.model_id != null && data.run.model_id !== submission.model_id)
         || (conversation !== null && data.run.conversation_id !== conversation)) throw new Error("Could not confirm submission. Retry the same question.");
       sessionStorage.removeItem(storageKey); setPending(null); setQuestion("");
       if (!conversation) { onCreated(data.run.conversation_id); return; }
@@ -324,7 +348,9 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
     finally { if (alive.current) setBusy(false); }
   }
 
-  const unavailable = !loaded || summary?.index.status !== "ready" || summary.allowance.remaining === 0;
+  const unavailable = !loaded || summary?.index.status !== "ready" || summary.allowance.remaining === 0
+    || !models?.items.some(model => model.id === modelId);
+  const displayedModel = pending ? pending.model_id ?? "legacy" : modelId;
   return <div className="flex min-h-0 flex-1 flex-col">
     <div ref={scroll} onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100; }}
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-8" aria-label="Conversation messages">
@@ -336,7 +362,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
     {history.next_before && <button onClick={() => void older()} disabled={olderBusy} className="underline">{olderBusy ? "Loading…" : "Load older questions"}</button>}
     {[...history.items].sort((a, b) => a.id.localeCompare(b.id)).map(run => <RunAnswer key={run.id} run={run}
       onDocuments={onDocuments} onReuse={!busy && !running && !pending && loaded ? () => {
-        setQuestion(run.question); composer.current?.focus();
+        setQuestion(run.question); if (run.model_id) setModelId(run.model_id); composer.current?.focus();
       } : undefined} />)}
     </div>
     <div className="shrink-0 border-t border-stone-100 bg-white px-4 pb-4 pt-3 sm:px-8">
@@ -347,6 +373,20 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
     {activeId && liveMessage && <p role="status" className="mb-3 text-sm">{liveMessage}{" "}<button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Refresh status</button></p>}
     {summary && summary.index.status !== "ready" && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-950" role="status">{summary.index.status === "failed" ? "Source indexing failed. Review your documents. The application owner needs to restore indexing before you can ask questions." : "Add documents or wait for processing to finish. Availability updates automatically."}{" "}<button type="button" className="underline" onClick={onDocuments}>View documents</button>{" "}<button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Check readiness</button></p>}
     <form onSubmit={send} className="rounded-2xl border border-stone-300 bg-stone-50 p-3 shadow-sm focus-within:border-emerald-700">
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+        <label htmlFor="answer-model" className="font-medium">Answer model</label>
+        <select id="answer-model" value={displayedModel} disabled={busy || running || pending !== null || !models}
+          onChange={event => setModelId(event.target.value)} className="max-w-full rounded-md border border-stone-300 bg-white px-2 py-1.5">
+          <option value="">{models ? "Choose a model" : "Loading models…"}</option>
+          {displayedModel && !models?.items.some(model => model.id === displayedModel) && <option value={displayedModel}>
+            {displayedModel === "legacy" ? "Original submission model" : `Unavailable for new questions: ${displayedModel}`}
+          </option>}
+          {models?.items.map(model => <option key={model.id} value={model.id}>{model.name} · {model.provider === "bedrock" ? "AWS" : "Azure"}</option>)}
+        </select>
+      </div>
+      {models?.items.length === 0 && <p className="mb-2 text-xs">No answer models are enabled. Contact the application owner.</p>}
+      {models && modelId && !models.items.some(model => model.id === modelId) && !pending && <p className="mb-2 text-xs">Your selected model is no longer available. Choose another model before submitting.</p>}
+      {modelError && <p role="alert" className="mb-2 text-xs">{modelError}{" "}<button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Refresh models</button></p>}
       <label htmlFor="source-question" className="sr-only">{conversation ? "Ask a follow-up" : "Your question"}</label>
       <textarea ref={composer} id="source-question" required maxLength={4000} rows={3} value={question} disabled={busy || running || pending !== null}
         placeholder={conversation ? "Ask a follow-up about your sources…" : "Ask anything about your documents…"}
@@ -356,7 +396,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
       <button className={button} disabled={busy || running || !loaded || (!pending && unavailable)}>{busy ? "Submitting…" : pending ? "Retry same submission" : conversation ? "Ask follow-up" : "Ask question"}</button>
       </div>
     </form>
-    {pending && <p className="mt-2 text-sm">Submission is unconfirmed. Retrying uses the same request key and does not count twice.</p>}
+    {pending && <p className="mt-2 text-sm">Submission is unconfirmed. Retrying keeps its original model and request key and does not count twice.</p>}
     {error && <p className="mt-3" role="alert">{error} <button className="underline" onClick={() => setRevision(value => value + 1)}>Refresh status</button></p>}
     <p className="mt-2 text-center text-[11px] text-stone-400">Check citations for accuracy · Allowance resets at midnight India time</p>
     </div>
