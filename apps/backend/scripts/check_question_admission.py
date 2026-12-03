@@ -3,12 +3,15 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
+from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from sourcethread.ai.catalog import load_catalog
+from sourcethread.ai.settings import ModelSettings
 from sourcethread.api.questions import allowance_day
 from sourcethread.core.auth import digest
 from sourcethread.core.config import Settings
@@ -46,6 +49,39 @@ def check_questions(client: TestClient, target: Engine, settings: Settings) -> N
     assert client.post(path, headers=headers, json={"question": "  "}).status_code == 422
     assert client.post(path, headers=headers, json={"question": "a\u0000b"}).status_code == 422
     assert client.get(quota, headers=owner).json()["used"] == 0
+    assert client.get("/api/v1/models").status_code == 401
+    menu = client.get("/api/v1/models", headers=owner)
+    assert menu.status_code == 200 and menu.json()["default_id"] == "azure-gpt-54-mini"
+    assert {item["id"] for item in menu.json()["items"]} == {
+        "azure-gpt-54-mini",
+        "azure-gpt-54-nano",
+        "bedrock-nova-micro",
+        "bedrock-nova-lite",
+    }
+    assert all(set(item) == {"id", "name", "provider"} for item in menu.json()["items"])
+    for model_id in ["azure-embedding-3-large", "unknown-model", "https://untrusted.example"]:
+        assert (
+            client.post(
+                path,
+                headers=owner | {"Idempotency-Key": str(uuid4())},
+                json=payload | {"model_id": model_id},
+            ).status_code
+            == 422
+        )
+    with patch(
+        "sourcethread.api.models.load_model_settings",
+        return_value=ModelSettings(
+            _env_file=None,
+            azure_enabled=False,
+            bedrock_enabled=False,
+        ),
+    ):
+        assert client.get("/api/v1/models", headers=owner).json() == {
+            "items": [],
+            "default_id": None,
+        }
+        assert client.post(path, headers=headers, json=payload).status_code == 422
+    assert client.get(quota, headers=owner).json()["used"] == 0
     barrier = Barrier(4)
 
     def submit_same(_: int) -> tuple[int, str]:
@@ -59,6 +95,36 @@ def check_questions(client: TestClient, target: Engine, settings: Settings) -> N
     assert sorted(status for status, _ in repeated) == [200, 200, 200, 201]
     assert len({run_id for _, run_id in repeated}) == 1
     run_id = repeated[0][1]
+    assert (
+        client.post(
+            path, headers=headers, json=payload | {"model_id": "azure-gpt-54-mini"}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            path, headers=headers, json=payload | {"model_id": "azure-gpt-54-nano"}
+        ).status_code
+        == 409
+    )
+    # Previously admitted requests remain replayable even if model settings become unavailable.
+    with patch(
+        "sourcethread.api.models.load_model_settings",
+        side_effect=AssertionError("Replay read current settings"),
+    ):
+        original = client.post(path, headers=headers, json=payload)
+        assert (
+            original.status_code == 200
+            and original.json()["run"]["model_id"] == "azure-gpt-54-mini"
+        )
+    with patch(
+        "sourcethread.api.models.load_catalog",
+        return_value=load_catalog().model_copy(update={"default_generation": "azure-gpt-54-nano"}),
+    ):
+        assert (
+            client.post(path, headers=headers, json=payload).json()["run"]["model_id"]
+            == "azure-gpt-54-mini"
+        )
     assert client.get(quota, headers=owner).json()["used"] == 1
 
     assert client.get(path + "/" + run_id, headers=owner).json()["question"] == payload["question"]

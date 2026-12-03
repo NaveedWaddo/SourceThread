@@ -28,6 +28,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, Engine
 from sqlalchemy.pool import NullPool
 
+from sourcethread.ai.settings import ModelSettings, load_model_settings
 from sourcethread.application import create_app
 from sourcethread.core.config import Settings
 from sourcethread.core.request_logging import RequestFormatter
@@ -366,7 +367,23 @@ def verify(
     handler.setFormatter(RequestFormatter())
     logger.addHandler(handler)
     app = create_app(settings, request_logger=logger)
-    with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
+    # Model-menu/admission checks are offline; real provider configuration is used only
+    # by the explicitly billable verification modes.
+    model_settings = (
+        load_model_settings()
+        if (live_answers or live_conversations or live_retrieval)
+        else ModelSettings(
+            _env_file=None,
+            azure_enabled=True,
+            azure_base_url="https://synthetic.openai.azure.com/openai/v1/",
+            azure_api_key="synthetic-key",
+            bedrock_enabled=True,
+        )
+    )
+    with (
+        patch("sourcethread.api.models.load_model_settings", return_value=model_settings),
+        TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
+    ):
         if answers_only or live_answers or live_conversations:
             print("[database] Answer execution in a disposable database", flush=True)
             migration(["upgrade", "head"], env)

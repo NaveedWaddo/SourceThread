@@ -138,10 +138,18 @@ async def execute(
                 GenerationRequest(
                     system=SYSTEM,
                     messages=(Message(role="user", text=content),),
-                    max_output_tokens=2048,
+                    max_output_tokens=min(2048, job.execution.model.max_output_tokens),
                 ),
                 model_id=job.execution.model.id,
             )
+            model = job.execution.model
+            if (result.catalog_id, result.provider, result.target, result.configured_version) != (
+                model.id,
+                model.provider,
+                model.target,
+                model.version,
+            ):
+                raise ValueError("Generation identity does not match the admitted model")
             job.execution.result = result
             job.execution.usage["generation"] = result.model_dump(mode="json", exclude={"text"})
         await jobs.save(engine, job, "validating")
