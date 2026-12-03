@@ -169,6 +169,53 @@ def check_answers(
                     print("[live-answers] Unrelated question returned insufficient evidence.")
                     return
 
+                # Read-only SSE reconnects return the saved answer without model work/quota.
+                events = root + "/questions/" + first + "/events"
+                assert client.get(events, headers=other).status_code == 404
+                assert client.get(events).status_code == 401
+                allowance_before = client.get("/api/v1/me/question-allowance", headers=owner).json()
+                for _ in range(2):
+                    stream = client.get(events, headers=owner)
+                    assert stream.status_code == 200
+                    assert stream.headers["content-type"].startswith("text/event-stream")
+                    assert '"status":"completed"' in stream.text and DOCUMENT in stream.text
+                assert (
+                    client.get("/api/v1/me/question-allowance", headers=owner).json()
+                    == allowance_before
+                )
+                assert fake.calls == 1
+                # Completion won the race: Stop cannot retract an already published answer.
+                assert (
+                    client.post(root + "/questions/" + first + "/cancel", headers=owner).json()[
+                        "status"
+                    ]
+                    == "completed"
+                )
+
+                queued = submit()
+                cancel_url = root + "/questions/" + queued + "/cancel"
+                assert client.post(cancel_url, headers=other).status_code == 404
+                allowance_before = client.get("/api/v1/me/question-allowance", headers=owner).json()
+                for _ in range(2):
+                    assert client.post(cancel_url, headers=owner).json()["status"] == "cancelled"
+                with engine.connect() as db:
+                    key = db.scalar(
+                        text("SELECT idempotency_key FROM app.question_runs WHERE id=:id"),
+                        {"id": UUID(queued)},
+                    )
+                replay = client.post(
+                    root + "/questions",
+                    headers=owner | {"Idempotency-Key": str(key)},
+                    json={"question": "When do cache entries expire?"},
+                )
+                assert replay.status_code == 200 and replay.json()["run"]["status"] == "cancelled"
+                assert (
+                    client.get("/api/v1/me/question-allowance", headers=owner).json()
+                    == allowance_before
+                )
+                assert not await process_one(async_engine, retriever, fake, saver)
+                assert fake.calls == 1
+
                 # Successful refresh invalidates a saved answer, even before reindexing.
                 assert client.post(source_path + "/refresh", headers=owner).status_code == 200
                 with patch("sourcethread.worker.read_document", return_value=([DOCUMENT], url)):
@@ -240,6 +287,58 @@ def check_answers(
                 await jobs.fail(async_engine, job, "stale failure")
                 assert read(early)["status"] == "completed"
 
+                cancelled_in_generation = submit()
+                started, stopped = asyncio.Event(), asyncio.Event()
+
+                async def blocking_generation(
+                    request: GenerationRequest, *, model_id: str | None = None
+                ) -> GenerationResult:
+                    started.set()
+                    try:
+                        await asyncio.Future[None]()
+                    finally:
+                        stopped.set()
+                    raise AssertionError("Unreachable")
+
+                with patch.object(fake, "generate", side_effect=blocking_generation):
+                    worker = asyncio.create_task(process_one(async_engine, retriever, fake, saver))
+                    try:
+                        await asyncio.wait_for(started.wait(), 10)
+                        cancelled = client.post(
+                            root + "/questions/" + cancelled_in_generation + "/cancel",
+                            headers=owner,
+                        )
+                        assert (
+                            cancelled.status_code == 200
+                            and cancelled.json()["status"] == "cancelled"
+                        )
+                        assert await asyncio.wait_for(worker, 5)
+                        assert stopped.is_set()
+                    finally:
+                        worker.cancel()
+                        await asyncio.gather(worker, return_exceptions=True)
+                assert read(cancelled_in_generation)["answer"] is None
+
+                # Cancellation after journaling a result still fences final publication.
+                cancelled_before_publish = submit()
+
+                async def stop_after_result(
+                    engine_arg: object, saved: jobs.Job, phase: str
+                ) -> None:
+                    await original(async_engine, saved, phase)
+                    if phase == "validating":
+                        response = client.post(
+                            root + "/questions/" + str(saved.id) + "/cancel", headers=owner
+                        )
+                        assert response.json()["status"] == "cancelled"
+
+                with patch(
+                    "sourcethread.answers.workflow.jobs.save", side_effect=stop_after_result
+                ):
+                    assert await process_one(async_engine, retriever, fake, saver)
+                assert read(cancelled_before_publish)["status"] == "cancelled"
+                assert read(cancelled_before_publish)["answer"] is None
+
                 for error in [
                     ProviderError("authentication"),
                     ProviderError("rate_limited"),
@@ -300,6 +399,9 @@ def check_answers(
                 assert read(deleted_during_generation)["status"] == "failed"
                 assert read(deleted_during_generation)["answer"] is None
                 assert read(recovered)["answer"] is None and read(recovered)["status"] == "failed"
+                # Source invalidation must not change a user's terminal cancelled state.
+                assert read(cancelled_in_generation)["status"] == "cancelled"
+                assert read(cancelled_before_publish)["status"] == "cancelled"
                 with engine.connect() as db:
                     assert (
                         db.scalar(
@@ -311,7 +413,8 @@ def check_answers(
                     )
                 print(
                     "[answers] Ownership, replay, checkpoints, refresh/delete, "
-                    "invalid citations, model failures/timeouts, leases and recovery passed."
+                    "invalid citations, model failures/timeouts, SSE, cancellation, "
+                    "leases and recovery passed."
                 )
         finally:
             try:

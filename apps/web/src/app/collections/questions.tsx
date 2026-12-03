@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styles from "./workspace.module.css";
 import {
-  active, isConversationPage, isHistory, isRun, isSummary, isUuid, pendingFrom,
+  active, applyRunSnapshot, isConversationPage, isHistory, isRun, isSummary, isUuid, pendingFrom,
   type Conversation, type Page, type Pending, type Run, type Summary,
 } from "@/lib/questions";
 import { RunAnswer } from "./run-answer";
 import { QuestionRequestError, readQuestions as read, rejectedSubmission } from "@/lib/question-requests";
+import { readQuestionStream } from "@/lib/question-stream";
 
 const button = "rounded-md bg-emerald-900 px-4 py-2 font-medium text-white disabled:opacity-50";
 
@@ -135,6 +136,8 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [liveMessage, setLiveMessage] = useState("");
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const alive = useRef(false);
@@ -190,8 +193,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
         setHistory(previous => changed ? data : ({ items: [...data.items, ...previous.items.filter(r => !data.items.some(n => n.id === r.id))],
           next_before: previous.items.length > data.items.length ? previous.next_before : data.next_before }));
         setLoaded(true); setError(""); failures = 0;
-        if (data.items.some(r => active(r.status))) timer = setTimeout(load, 2000);
-        else if (!["ready", "failed"].includes(availability.index.status)) timer = setTimeout(load, 5000);
+        if (!data.items.some(r => active(r.status)) && !["ready", "failed"].includes(availability.index.status)) timer = setTimeout(load, 5000);
       } catch (cause) {
         if (!controller.signal.aborted && epoch === requestEpoch.current) {
           if (cause instanceof QuestionRequestError && cause.status === 401) { onExpired(); return; }
@@ -207,6 +209,45 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
     void load();
     return () => { controller.abort(); if (timer) clearTimeout(timer); };
   }, [endpoint, collection, conversation, storageKey, onCreated, onExpired, sourceVersion, revision]);
+
+  const activeId = history.items.find(run => active(run.status))?.id;
+  useEffect(() => {
+    if (!activeId || !conversation) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    async function connect() {
+      const started = Date.now();
+      try {
+        const terminal = await readQuestionStream(`${endpoint}&run=${activeId}&view=events`,
+          { collection, conversation: conversation!, run: activeId! }, controller.signal, run => {
+            if (controller.signal.aborted) return;
+            setHistory(previous => ({ ...previous, items: applyRunSnapshot(previous.items, run) }));
+            setLiveMessage("");
+          });
+        if (controller.signal.aborted) return;
+        if (terminal) { setRevision(value => value + 1); return; }
+        if (Date.now() - started < 20_000) throw new Error("Live connection closed early.");
+        failures = 0;
+        timer = setTimeout(connect, 500);
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        if (cause instanceof QuestionRequestError && cause.status === 401) { onExpired(); return; }
+        if (cause instanceof QuestionRequestError && cause.status === 404) {
+          setHistory({ items: [], next_before: null }); setLoaded(false);
+          setError(cause.message); return;
+        }
+        if (++failures >= 4) {
+          setLiveMessage("Live updates are disconnected. Use Refresh status to reconnect; your question may still be processing.");
+          return;
+        }
+        setLiveMessage("Reconnecting to live updates… Your question is still saved.");
+        timer = setTimeout(connect, Math.min(10000, 1000 * 2 ** failures));
+      }
+    }
+    void connect();
+    return () => { controller.abort(); if (timer) clearTimeout(timer); };
+  }, [activeId, endpoint, collection, conversation, onExpired, revision, sourceVersion]);
 
   async function older() {
     if (!conversation || !history.next_before || olderBusy) return;
@@ -228,6 +269,26 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
   }
 
   const running = history.items.some(run => active(run.status));
+  async function stop() {
+    if (!activeId || stopping) return;
+    requestEpoch.current += 1;
+    setStopping(true); setError("");
+    try {
+      const response = await fetch(`${endpoint}&run=${activeId}&action=cancel`, {
+        method: "POST", signal: AbortSignal.timeout(12_000),
+      });
+      if (!response.ok) throw new QuestionRequestError(response.status, "Could not confirm Stop. Try Stop again or refresh status.");
+      const run: unknown = await response.json();
+      if (!isRun(run) || run.id !== activeId || run.collection_id !== collection || run.conversation_id !== conversation) throw new Error("Could not confirm Stop. Refresh status.");
+      if (!alive.current) return;
+      setHistory(previous => ({ ...previous, items: applyRunSnapshot(previous.items, run) }));
+      setLiveMessage(""); setRevision(value => value + 1);
+    } catch (cause) {
+      if (!alive.current) return;
+      if (cause instanceof QuestionRequestError && cause.status === 401) onExpired();
+      else setError(cause instanceof Error ? cause.message : "Could not confirm Stop. Try again.");
+    } finally { if (alive.current) setStopping(false); }
+  }
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!loaded || busy || running) return;
@@ -279,6 +340,11 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
       } : undefined} />)}
     </div>
     <div className="shrink-0 border-t border-stone-100 bg-white px-4 pb-4 pt-3 sm:px-8">
+    {running && <div className="mb-3 flex items-center justify-between gap-3 text-xs">
+      <span>Stopping keeps this question in your daily usage. A model request already sent may still be billed.</span>
+      <button type="button" disabled={stopping} onClick={() => void stop()} className="shrink-0 rounded-md border border-stone-300 px-3 py-2 font-medium disabled:opacity-50">{stopping ? "Stopping…" : "Stop response"}</button>
+    </div>}
+    {activeId && liveMessage && <p role="status" className="mb-3 text-sm">{liveMessage}{" "}<button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Refresh status</button></p>}
     {summary && summary.index.status !== "ready" && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-950" role="status">{summary.index.status === "failed" ? "Source indexing failed. Review your documents. The application owner needs to restore indexing before you can ask questions." : "Add documents or wait for processing to finish. Availability updates automatically."}{" "}<button type="button" className="underline" onClick={onDocuments}>View documents</button>{" "}<button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Check readiness</button></p>}
     <form onSubmit={send} className="rounded-2xl border border-stone-300 bg-stone-50 p-3 shadow-sm focus-within:border-emerald-700">
       <label htmlFor="source-question" className="sr-only">{conversation ? "Ask a follow-up" : "Your question"}</label>

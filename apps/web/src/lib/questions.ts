@@ -30,7 +30,7 @@ function record(value: unknown): value is Record<string, unknown> {
 export function isRun(value: unknown): value is Run {
   if (!record(value) || !isUuid(value.id) || !isUuid(value.collection_id) || !isUuid(value.conversation_id)
     || typeof value.question !== "string" || typeof value.phase !== "string"
-    || typeof value.status !== "string" || !["accepted", "queued", "running", "completed", "failed"].includes(value.status)
+    || typeof value.status !== "string" || !["accepted", "queued", "running", "completed", "failed", "cancelled"].includes(value.status)
     || !(value.failure === null || typeof value.failure === "string")
     || !(value.model === null || typeof value.model === "string") || !Array.isArray(value.citations)) return false;
   if (!value.citations.every(c => record(c) && typeof c.label === "string" && isUuid(c.passage_id)
@@ -66,3 +66,10 @@ export function pendingFrom(value: string | null): Pending | null {
   return null;
 }
 export function active(status: string) { return status === "queued" || status === "running"; }
+
+export function applyRunSnapshot(previous: Run[], next: Run): Run[] {
+  const old = previous.find(run => run.id === next.id);
+  // An in-flight active snapshot must not undo a confirmed Stop response.
+  if (old && !active(old.status) && active(next.status)) return previous;
+  return [next, ...previous.filter(run => run.id !== next.id)];
+}

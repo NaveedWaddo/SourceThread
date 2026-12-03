@@ -382,6 +382,9 @@ def verify(
                 live=live_answers or live_conversations,
                 followups=live_conversations,
             )
+            if answers_only and not (live_answers or live_conversations):
+                migration(["downgrade", "0012_conversations"], env, succeeds=False)
+                migration(["check"], env)
             return
         if live_retrieval:
             print(

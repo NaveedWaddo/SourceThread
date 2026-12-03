@@ -35,7 +35,7 @@ async def process_one(
         if configured != job.execution.model:
             raise ConfigurationError("Model catalog changed since admission")
         async with asyncio.timeout(240):
-            await execute(engine, job, retriever, generator, saver)
+            await jobs.while_owned(engine, job, execute(engine, job, retriever, generator, saver))
         logger.info("Question %s completed", job.id)
     except jobs.LostLease:
         logger.info("Question %s lease lost; result discarded", job.id)
