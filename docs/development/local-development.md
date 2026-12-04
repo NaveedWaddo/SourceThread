@@ -28,7 +28,7 @@ A contributor's sequence is: clone → select pinned tools → install locked de
 
 Use your version manager or official releases to install these versions. Node and pnpm engines are enforced; uv requires its declared version and manages Python separately from the machine's existing Anaconda environment. Tool installation is separate from application dependency installation.
 
-On the owner's current machine, S1-02 installed isolated tools under `%LOCALAPPDATA%\SourceThread\tools`. Activate them in **each new PowerShell terminal** with:
+For routine startup, `dev.ps1` selects these tools automatically. The following manual PATH setup is only needed for direct `pnpm`/`uv` commands such as individual checks. On the owner's current machine, S1-02 installed isolated tools under `%LOCALAPPDATA%\SourceThread\tools`. Activate them in a terminal with:
 
 ```powershell
 $sourceThreadTools = Join-Path $env:LOCALAPPDATA 'SourceThread\tools'
@@ -56,12 +56,17 @@ Check the version output against the table before continuing; do not assume a PA
 
 ### Single-command development (Windows)
 
-Complete the tool and `.env` setup in this guide first, configure Azure, and start Docker Desktop. From the repository root:
+Complete the initial tool and relevant `.env` setup once. From the repository root, choose one startup mode:
 
 ```powershell
-.\dev.ps1 -Check             # Configuration/port checks only; no services or model calls
-.\dev.ps1 -AllowPaidModels  # Start the complete development application
+.\dev.ps1 -Service frontend # Frontend only; no uv, Docker or model credentials required
+.\dev.ps1 -Service backend  # API only; no Node/pnpm required
+.\dev.ps1 -AllowPaidModels  # Full app: API, frontend, storage and all workers
 ```
+
+Use separate terminals for the two component commands, or one terminal for full-app mode. Do not run both approaches together on the same ports. No manual `$env:PATH` or `$uv` assignment is needed. Paths resolve from the script directory, so `& E:\Project\SourceThread\dev.ps1 -Service frontend` also works from elsewhere. The script restores the terminal's PATH and working directory when it exits.
+
+Frontend-only mode starts Next.js; API-backed pages still require the backend. Backend-only mode starts Uvicorn with reload and the Windows selector loop; start PostgreSQL and apply migrations separately for database-backed endpoints. Neither component mode starts workers, so uploaded sources/questions will remain queued without separately running workers. Full-app mode is the recommended option for using the complete product; configure Azure and start Docker Desktop first. Use `-Check` with either component to check its required tool versions without installing dependencies or starting services. `-Check` without a service retains full configuration/port validation.
 
 The launcher selects the pinned user-local tools when available (otherwise your PATH), verifies versions, installs locked backend/frontend dependencies, starts PostgreSQL/Chroma, applies pending **development** migrations and initializes graph tables. It then starts API reload, Next.js development mode, ingestion, indexing and answer workers. It waits for API/web readiness before starting workers. Existing queued work may trigger paid Azure calls immediately; `-AllowPaidModels` is required for this reason. No automatic retry/backfill of failed indexing jobs is added.
 

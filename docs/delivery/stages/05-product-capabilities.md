@@ -45,6 +45,10 @@ docs/delivery/stages/04-first-conversation.md
 docs/delivery/stages/05-product-capabilities.md
 ```
 
+## Development startup follow-up — Done
+
+3 December: added `dev.ps1 -Service frontend` and `-Service backend` alongside the existing full-app launcher. Each selects pinned tools and installs only its own locked dependencies; component modes leave storage, migrations and workers separate. Updated the shared setup guide and README entry points. Checks passed: backend lint/formatting/strict typing and 119 tests, including mocked launcher dispatch and terminal-environment restoration; both real component `-Check` commands passed. No application services, browser or model calls were started. Manual startup and Ctrl+C checks remain pending with the owner. 4 December: owner authorized committing and publishing `feat/dev-startup-modes` with a PR, without merging. PRs #20 and #21 were observed already merged on GitHub; #21 merged into `feat/live-answer-updates`, not main. Target the startup PR at that branch to isolate this change. Manual startup verification remains pending.
+
 ## S5-03 — Manual model selection
 
 30 November: added an authenticated generation-model menu, composer selection and per-question model/provider identity. Eligibility requires both an enabled catalog entry and enabled provider configuration; no remote health checks or silent fallback. New omitted selections use the catalog default; retries return the originally pinned model even after configuration changes. A different explicit model with the same request key is rejected. The worker uses existing Azure/Bedrock adapters, honors the selected output limit and rejects mismatched response identity. No additional migration; PR #20's 0013 remains required.

@@ -9,6 +9,8 @@ uv sync --project apps/backend --locked
 uv run --project apps/backend uvicorn sourcethread.main:app --reload --reload-dir apps/backend/src --host 127.0.0.1 --port 8000 --loop asyncio:SelectorEventLoop --no-access-log
 ```
 
+On Windows, use `.\dev.ps1 -Service backend` from the repository root to select uv and run these steps automatically. This starts only the API; see the shared guide for storage, migrations and full-app startup with workers.
+
 Stop with Ctrl+C. `DATABASE_URL` is required in `apps/backend/.env` or the process environment; provider credentials are not needed. Follow the shared guide to start PostgreSQL and apply migrations first. Missing/malformed settings prevent startup; an unavailable database makes `/api/v1/health/ready` return 503 while `/api/v1/health/live` remains 200. Development API documentation is at `/docs`. The explicit selector loop supports Psycopg's async Windows connections without changing global event-loop policy.
 
 ## Verification
