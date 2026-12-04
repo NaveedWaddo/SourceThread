@@ -13,6 +13,8 @@ from sourcethread.ai.catalog import ModelEntry
 from sourcethread.ai.contracts import GenerationResult
 from sourcethread.answers.contracts import WORKFLOW, Reference
 from sourcethread.answers.failures import AnswerFailure, failure_message
+from sourcethread.answers.investigation import MAX_SEARCHES, Step
+from sourcethread.answers.journal import CLEAN_EXECUTION
 
 
 class Execution(BaseModel):
@@ -27,6 +29,15 @@ class Execution(BaseModel):
     generation_started: bool = False
     result: GenerationResult | None = None
     usage: dict[str, object] = Field(default_factory=dict)
+    investigation_steps: list[Step] = Field(default_factory=list, max_length=MAX_SEARCHES)
+    investigation_stop: str | None = None
+
+    @property
+    def uncertain(self) -> bool:
+        return (self.generation_started and self.result is None) or any(
+            step.started and step.result is None and step.decision is None
+            for step in self.investigation_steps
+        )
 
 
 @dataclass
@@ -88,7 +99,7 @@ async def claim(engine: AsyncEngine) -> Job | None:
         if row is None:
             return None
         execution = Execution.model_validate(row.execution)
-        uncertain = execution.generation_started and execution.result is None
+        uncertain = execution.uncertain
         if row.attempts >= 3 or uncertain:
             reason = (
                 failure_message(AnswerFailure("unknown"))
@@ -96,9 +107,9 @@ async def claim(engine: AsyncEngine) -> Job | None:
                 else "Worker recovery limit reached. Submit a new question."
             )
             await db.execute(
-                text("""
+                text(f"""
                 UPDATE app.question_runs SET status='failed', phase='failed', failure=:reason,
-                    execution=execution-'result',
+                    execution={CLEAN_EXECUTION},
                     lease_id=NULL, lease_until=NULL, finished_at=clock_timestamp() WHERE id=:id
             """),
                 {"id": row.id, "reason": reason},
@@ -141,10 +152,10 @@ async def save(engine: AsyncEngine, job: Job, phase: str) -> None:
 async def fail(engine: AsyncEngine, job: Job, message: str) -> None:
     async with engine.begin() as db:
         await db.execute(
-            text("""
+            text(f"""
             UPDATE app.question_runs SET status='failed', phase='failed', failure=:message,
                 lease_id=NULL, lease_until=NULL, finished_at=clock_timestamp(),
-                execution=execution-'result'
+                execution={CLEAN_EXECUTION}
             WHERE id=:id AND status='running' AND lease_id=:lease
               AND lease_until>clock_timestamp()
         """),

@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 
+from sourcethread.answers.journal import CLEAN_EXECUTION
 from sourcethread.api.accounts import DB, Bearer, Owner, Session, account_id
 from sourcethread.api.questions import RunView, get_question
 from sourcethread.api.sources import require_collection
@@ -89,9 +90,9 @@ async def cancel_question(
     # Conditional UPDATE serializes cancellation against publication/claim. First terminal
     # writer wins; repeated cancellation returns the existing state and consumes no quota.
     await session.execute(
-        text("""
+        text(f"""
         UPDATE app.question_runs SET status='cancelled', phase='cancelled',
-            answer=NULL, failure=NULL, execution=execution-'result',
+            answer=NULL, failure=NULL, execution={CLEAN_EXECUTION},
             lease_id=NULL, lease_until=NULL, finished_at=clock_timestamp()
         WHERE id=:id AND collection_id=:collection AND owner_id=:owner
           AND status IN ('queued','running')

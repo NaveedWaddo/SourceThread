@@ -10,8 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 
 from sourcethread.ai.contracts import Provider
-from sourcethread.answers.contracts import Answer, Citation
+from sourcethread.answers.contracts import WORKFLOW, Answer, Citation
 from sourcethread.answers.evidence import resolve
+from sourcethread.answers.investigation import WORKFLOW as INVESTIGATION_WORKFLOW
 from sourcethread.answers.jobs import Execution
 from sourcethread.api.accounts import Owner, Session
 from sourcethread.api.models import configured_models
@@ -29,6 +30,7 @@ class QuestionInput(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: UUID | None = None
     model_id: str | None = Field(default=None, max_length=100, pattern=r"^[a-z][a-z0-9-]+$")
+    mode: Literal["answer", "investigate"] = "answer"
 
     @field_validator("question")
     @classmethod
@@ -58,6 +60,8 @@ class RunView(BaseModel):
     model_id: str | None = None
     provider: Provider | None = None
     generated: bool = False
+    mode: Literal["answer", "investigate"] = "answer"
+    investigation_searches: int = 0
     usage: dict[str, object] = Field(default_factory=dict)
 
 
@@ -69,6 +73,8 @@ async def view(run: QuestionRun, owner: UUID, session: Session) -> RunView:
         result.model_id = execution.model.id
         result.provider = execution.model.provider
         result.generated = "generation" in execution.usage
+        result.mode = "investigate" if execution.workflow == INVESTIGATION_WORKFLOW else "answer"
+        result.investigation_searches = sum(step.searched for step in execution.investigation_steps)
         result.usage = execution.usage
         if result.answer:
             try:
@@ -157,6 +163,14 @@ async def submit_question(
         existing.collection_id != collection_id
         or existing.question != payload.question
         or (
+            (
+                Execution.model_validate(existing.execution).workflow == INVESTIGATION_WORKFLOW
+                if existing.execution
+                else False
+            )
+            != (payload.mode == "investigate")
+        )
+        or (
             payload.model_id is not None
             and (
                 not existing.execution
@@ -169,7 +183,9 @@ async def submit_question(
         )
     ):
         raise HTTPException(
-            409, "This request key was already used for a different question, collection or model."
+            409,
+            "This request key was already used for a different question, "
+            "collection, model or mode.",
         )
     day, now, allowance = await current_allowance(
         owner, session, request.app.state.settings.daily_question_limit
@@ -242,6 +258,7 @@ async def submit_question(
         created_at=now,
         status="queued",
         execution=Execution(
+            workflow=INVESTIGATION_WORKFLOW if payload.mode == "investigate" else WORKFLOW,
             model=model,
             context_run_ids=list(reversed(context_ids)),
         ).model_dump(mode="json"),

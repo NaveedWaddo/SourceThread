@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from sourcethread.answers.contracts import Citation, Reference
+from sourcethread.answers.journal import CLEAN_EXECUTION
 from sourcethread.retrieval.contracts import RetrievalError
 
 
@@ -41,10 +42,10 @@ async def resolve(
     return result
 
 
-INVALIDATE_ANSWERS = text("""
+INVALIDATE_ANSWERS = text(f"""
     UPDATE app.question_runs q SET status='failed', phase='failed',
         failure='A source used by this answer changed or was deleted. Submit a new question.',
-        answer=NULL, execution=execution-'result', lease_id=NULL, lease_until=NULL,
+        answer=NULL, execution={CLEAN_EXECUTION}, lease_id=NULL, lease_until=NULL,
         finished_at=clock_timestamp()
     WHERE q.collection_id=:collection_id AND q.status<>'cancelled' AND EXISTS (
         SELECT 1 FROM jsonb_array_elements(COALESCE(q.execution->'references','[]'::jsonb)) r

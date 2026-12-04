@@ -140,6 +140,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
   const [liveMessage, setLiveMessage] = useState("");
   const [models, setModels] = useState<ModelMenu | null>(null);
   const [modelId, setModelId] = useState("");
+  const [mode, setMode] = useState<"answer" | "investigate">("answer");
   const [modelError, setModelError] = useState("");
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -317,7 +318,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
     if (!loaded || busy || running || (!pending && !models?.items.some(model => model.id === modelId))) return;
     requestEpoch.current += 1;
     nearBottom.current = true;
-    const submission: Pending = pending ?? { key: crypto.randomUUID(), question: question.trim(), conversation_id: conversation, model_id: modelId };
+    const submission: Pending = pending ?? { key: crypto.randomUUID(), question: question.trim(), conversation_id: conversation, model_id: modelId, mode };
     setBusy(true); setError("");
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(submission)); setPending(submission);
@@ -333,6 +334,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
       if (typeof data !== "object" || data === null || !("run" in data) || !isRun(data.run)
         || data.run.collection_id !== collection || data.run.question !== submission.question
         || (submission.model_id != null && data.run.model_id !== submission.model_id)
+        || (data.run.mode ?? "answer") !== (submission.mode ?? "answer")
         || (conversation !== null && data.run.conversation_id !== conversation)) throw new Error("Could not confirm submission. Retry the same question.");
       sessionStorage.removeItem(storageKey); setPending(null); setQuestion("");
       if (!conversation) { onCreated(data.run.conversation_id); return; }
@@ -362,7 +364,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
     {history.next_before && <button onClick={() => void older()} disabled={olderBusy} className="underline">{olderBusy ? "Loading…" : "Load older questions"}</button>}
     {[...history.items].sort((a, b) => a.id.localeCompare(b.id)).map(run => <RunAnswer key={run.id} run={run}
       onDocuments={onDocuments} onReuse={!busy && !running && !pending && loaded ? () => {
-        setQuestion(run.question); if (run.model_id) setModelId(run.model_id); composer.current?.focus();
+        setQuestion(run.question); setMode(run.mode ?? "answer"); if (run.model_id) setModelId(run.model_id); composer.current?.focus();
       } : undefined} />)}
     </div>
     <div className="shrink-0 border-t border-stone-100 bg-white px-4 pb-4 pt-3 sm:px-8">
@@ -373,6 +375,13 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
     {activeId && liveMessage && <p role="status" className="mb-3 text-sm">{liveMessage}{" "}<button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Refresh status</button></p>}
     {summary && summary.index.status !== "ready" && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-950" role="status">{summary.index.status === "failed" ? "Source indexing failed. Review your documents. The application owner needs to restore indexing before you can ask questions." : "Add documents or wait for processing to finish. Availability updates automatically."}{" "}<button type="button" className="underline" onClick={onDocuments}>View documents</button>{" "}<button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>Check readiness</button></p>}
     <form onSubmit={send} className="rounded-2xl border border-stone-300 bg-stone-50 p-3 shadow-sm focus-within:border-emerald-700">
+      <label className="mb-2 flex items-center gap-2 text-xs">
+        <input type="checkbox" checked={(pending ? pending.mode ?? "answer" : mode) === "investigate"}
+          disabled={busy || running || pending !== null} onChange={event => setMode(event.target.checked ? "investigate" : "answer")}
+          aria-describedby="investigation-help" />
+        Investigate saved sources
+      </label>
+      <p id="investigation-help" className="mb-3 text-xs text-stone-500">May make up to two extra searches and model decisions. Uses one daily question, but can take longer and cost more. Saved sources only.</p>
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
         <label htmlFor="answer-model" className="font-medium">Answer model</label>
         <select id="answer-model" value={displayedModel} disabled={busy || running || pending !== null || !models}
@@ -396,7 +405,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
       <button className={button} disabled={busy || running || !loaded || (!pending && unavailable)}>{busy ? "Submitting…" : pending ? "Retry same submission" : conversation ? "Ask follow-up" : "Ask question"}</button>
       </div>
     </form>
-    {pending && <p className="mt-2 text-sm">Submission is unconfirmed. Retrying keeps its original model and request key and does not count twice.</p>}
+    {pending && <p className="mt-2 text-sm">Submission is unconfirmed. Retrying keeps its original model, mode and request key and does not count twice.</p>}
     {error && <p className="mt-3" role="alert">{error} <button className="underline" onClick={() => setRevision(value => value + 1)}>Refresh status</button></p>}
     <p className="mt-2 text-center text-[11px] text-stone-400">Check citations for accuracy · Allowance resets at midnight India time</p>
     </div>

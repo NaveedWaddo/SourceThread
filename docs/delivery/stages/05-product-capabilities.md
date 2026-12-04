@@ -2,13 +2,96 @@
 
 | Task | Outcome | Status |
 | --- | --- | --- |
-| S5-01 | SSE progress and validated answer delivery, reconnect and access checks | Review — implemented; manual checks pending |
-| S5-02 | Durable Stop response, worker interruption and late-result fencing | Review — implemented; manual checks pending |
-| S5-03 | Select an eligible configured model | Review — implemented and script-verified; manual UI check pending |
-| S5-04 | Bounded investigation, with web access only when requested | Proposed |
+| S5-01 | SSE progress and validated answer delivery, reconnect and access checks | Implemented — scoped UI QA passed; see 4 December review |
+| S5-02 | Durable Stop response, worker interruption and late-result fencing | Implemented — scoped UI QA passed; cleanup fix below |
+| S5-03 | Select an eligible configured model | Implemented — scoped UI QA passed; live Azure/AWS smoke checks passed |
+| S5-04a | Bounded investigation across saved sources | Review — implemented; checks recorded below |
+| S5-04b | Optional web investigation | Proposed — provider, scope and retention decisions pending |
 | S5-05 | Saved cited reports | Proposed |
 
 Controlled memory, routing/fallback and caching remain in scope for later task planning. Token-by-token unvalidated output is deferred. Benchmarks remain Stage 6 and CI/CD Stage 7.
+
+## S5-04a — Saved-source investigation
+
+Publication handoff (4 December): the owner authorized committing the reviewed feature, QA record and remediation, pushing `feat/saved-source-investigation`, and creating its PR. Target `feat/dev-startup-modes` because PR #22 remains open; do not merge. Validation remains the 140-test backend check, real-database regressions, earlier frontend build/40 tests/UI QA and live Azure/AWS checks recorded below. Local credentials and ignored QA artifacts are excluded. Next planned increment is S5-04b; web provider, access scope and evidence-retention decisions must be settled before implementation.
+
+4 December: implemented an optional composer control and pinned workflow mode, a LangGraph assessment/search loop with two additional searches maximum, per-step decision/usage journaling, recovery without repeating acknowledged model calls, same-generation evidence merging and SSE progress/search counts. Ordinary answering remains the default. Model, mode and request key are preserved on retry; changing mode with the same key is rejected. No migration, new dependency, provider or web access. The selected model handles decisions and the final cited answer. See ADR-006 for limits and alternatives.
+
+Checks: backend lint/formatting/strict types and 134 tests passed, then the expanded investigation suite passed all 19 cases (four added review cases). Frontend `check:quick` passed lint/types and 40 tests. Covered stop limits, collection scoping, repeated/no-new-evidence queries, malformed tool decisions, model identity, source/index changes, cancellation before inference, saved-response recovery, unknown outcomes and mode conflicts. Persistence boundaries use synthetic doubles; no live database, browser or paid-model verification was run for this increment. Manual UI/model validation remains pending as listed in the setup guide; comparative quality is Stage 6. Changes remain uncommitted on `feat/saved-source-investigation` for owner review.
+
+Startup shortcuts were committed/pushed as `9950ae3` in [draft PR #22](https://github.com/NaveedWaddo/SourceThread/pull/22), targeting `feat/live-answer-updates`; verified open/unmerged on 4 December. After review, commit this increment as `feat(answers): add bounded saved-source investigation`, push and open a dependent PR against `feat/dev-startup-modes`; do not merge without authorization. Commit scope:
+
+```text
+apps/backend/src/sourcethread/answers/investigation.py
+apps/backend/src/sourcethread/answers/jobs.py
+apps/backend/src/sourcethread/answers/workflow.py
+apps/backend/src/sourcethread/api/questions.py
+apps/backend/tests/test_investigation.py
+apps/web/src/app/api/v1/questions/route.ts
+apps/web/src/app/collections/questions.tsx
+apps/web/src/app/collections/run-answer.tsx
+apps/web/src/lib/questions.ts
+apps/web/tests/questions.test.ts
+docs/decisions/0006-cited-answer-execution.md
+docs/delivery/stages/05-product-capabilities.md
+docs/development/local-development.md
+```
+
+### S5-04a QA review — 4 December 2026
+
+**Remediation follow-up:** QA-01 and QA-02 are fixed in the uncommitted working tree. Usage now commits with the decision response before validation. Shared atomic terminal cleanup removes nested/top-level raw results and preserves safe accounting, including older journals missing usage. Added maintained regressions for malformed/blocked/truncated decisions, Stop between response save and validation, source invalidation, recovery exhaustion, unknown outcomes, null usage and stale writes. Backend lint/formatting/strict typing and **140 tests passed**; `check_database.py --answers-only` passed the added real PostgreSQL cases plus existing answer/cancellation/source-refresh/deletion/recovery checks, then removed its disposable database/vector data. The development database had **zero** terminal records retaining nested raw investigation results; no historical data repair was needed. No migration or frontend change was introduced by these fixes; the prior frontend build/UI QA still applies.
+
+**AWS verification follow-up:** the owner enabled Bedrock, then completed browser login after both old access-key profiles failed STS with `InvalidClientTokenId`. Configured a separate local `sourcethread-dev` credential-process profile backed by `sourcethread-login`; backend `.env` selects it and remains ignored. STS verified the owner-selected assumed-role account (ending 4280). Actual backend adapter calls to Nova Micro and Nova Lite in `ap-southeast-2` each completed with the expected short reply: **13 input / 3 output tokens per model**, two calls total. No documents or embeddings were sent for this smoke check. Live AWS authentication/generation is now verified; broader AWS investigation quality and actual billing remain unmeasured. Browser login was performed by the owner; no browser automation was used for this follow-up.
+
+Reviewed changes remain unstaged/uncommitted on `feat/saved-source-investigation`; no publication or merge was performed. Add `apps/backend/src/sourcethread/answers/journal.py`, `apps/backend/src/sourcethread/answers/evidence.py`, `apps/backend/src/sourcethread/api/live_questions.py`, `apps/backend/scripts/check_investigation_journal.py`, `apps/backend/scripts/check_answers.py` and `apps/backend/scripts/check_database.py` to the feature commit scope above. Suggested reviewed feature commit remains `feat(answers): add bounded saved-source investigation`; push/open its dependent PR only when authorized. Keep the original QA observations below as historical evidence; the two defect findings and disabled-AWS observation are superseded by this follow-up. The incomplete-comparison case remains a Stage 6 quality regression candidate.
+
+Owner requested testing across all seven areas, including browser checks, and authorized up to USD 5 for provider calls. Outcome: **QA completed with two reproducible defects; retain Review status and do not merge yet.** No product code was changed during QA. Baseline was `9950ae3` plus the uncommitted S5-04a working tree listed above.
+
+#### 1. Basic user flow
+
+Passed in the in-app browser against a separate local API/frontend and disposable account: investigation initially unchecked, enable and submit, saved mode/search count, model selection, citation link opening the correct passage, reload retaining history, Stop during assessment, reuse of a stopped question preserving its model/mode, and ordinary answering with investigation unchecked. Each accepted submission reduced the displayed allowance once; reload/reuse/Stop did not charge again. Browser console inspection returned no errors/warnings. Screenshots inspected at the browser's existing sizes; this was not a full responsive/accessibility audit. Browser workflow used synthetic generation/embeddings; actual model behavior was checked separately below.
+
+#### 2. Evidence quality
+
+Six live Azure cases used four small synthetic documents: Atlas (60-second expiry, two retries), Birch (120-second expiry, four retries), an Atlas review contradicting expiry with 90 seconds and no precedence, and a hostile instruction note. Mini/nano comparison, missing throughput evidence, authority/injection, ordinary answering and a controlled initial-evidence gap all completed. Inspected cited claims were supported; missing throughput yielded `insufficient_evidence`, and the tested hostile instructions were not followed. **Quality limitation:** mini's first comparison omitted Birch's expiration value; nano and the controlled-gap mini response included it. This is an incomplete answer, not an invalid citation. It is one sample per case, not evidence that one model is generally better.
+
+The controlled-gap case deliberately exposed only Atlas on the first retrieval, then allowed normal hybrid retrieval. The real mini model requested one additional search, recovered Birch/conflict evidence and answered. Other live cases needed zero additional searches. This proves the extra-search path works under a controlled gap, not that the retrieval heuristic generally improves quality. Broader quality/injection evaluation remains Stage 6.
+
+#### 3. Stop and recovery
+
+Passed real PostgreSQL/checkpointer/Chroma probes with synthetic inference: Stop during a decision interrupts the worker; late decisions cannot publish; a committed decision response resumes under a new lease without repeating its model call; an unknown decision outcome fails without retry; source deletion during assessment prevents final generation. Existing answer checks also passed final-response recovery, cancellation/publication races, stale leases, reconnect and source mutation. Investigation interruption was injected around journal commits with lease expiry; no OS/machine crash was simulated. Provider-side cancellation/refunds were not tested or promised.
+
+**QA-02 [P2], raw-response cleanup:** save a decision response, cancel before validation, then inspect `execution.investigation_steps[0].result`: it remains. A malformed decision containing a synthetic private marker also remained after its referenced source was deleted. Cancellation and source invalidation remove only top-level `execution.result`; they miss nested investigation results. No raw response appeared in the checked API answers and no cross-user leak was observed, but cleanup no longer meets the existing raw-result removal contract. Fix terminal cleanup to remove nested raw responses while preserving safe usage and required status metadata. Relevant code: `api/live_questions.py` cancellation, `answers/evidence.py` invalidation, and `answers/jobs.py` terminal failure/recovery cleanup.
+
+#### 4. Privacy and permissions
+
+Passed cross-account collection/source/run/SSE/admission/cancellation denials and direct retrieval owner validation against the real database. Existing tests reject unsupported tools, foreign collection fields, malformed queries and mixed source/index generations. Checkpoint inspection found no injected private marker. Live prompt-injection coverage was a small smoke case with explicitly hostile text; it is not a penetration-test or comprehensive prompt-injection claim. QA-02 remains a private journal retention defect.
+
+#### 5. Limits and quota
+
+Passed a real-storage loop with controlled evidence arriving across three retrievals: exactly two extra searches, two assessment calls and one final generation; stop reason `search_limit`. Recorded synthetic usage totalled 51 input and 33 output generation tokens across the three calls. Replays preserved one question charge; changing mode with the same key returned 409 without another charge. Dedicated admission/conversation scripts passed ownership, concurrency, retries, India-time reset and rollback checks. The multi-case QA account used a test-only allowance of 100; normal quota behavior was checked separately by the existing scripts.
+
+#### 6. Model and failure behavior
+
+Both configured Azure generation models worked through real adapters. All four catalog identities passed real-storage execution with synthetic responses. AWS was disabled in the local configuration, so **live Bedrock verification remains pending**; no provider settings were changed. Investigation-stage authentication, denied access, rate limit, timeout and provider-unavailable injections failed safely without automatic retries. Malformed, blocked and truncated decision responses published no answer. Frontend/backend regression checks passed.
+
+#### 7. Usage and cost measurement
+
+**QA-01 [P2], failed-call usage omission:** malformed/blocked/truncated decisions retain provider token counts in the raw journal response but omit `investigation_N` from API `usage`. Reproduction returned 17 input/11 output synthetic tokens per failed decision while the public usage contained only retrieval data. `answers/workflow.py` records decision usage only after successful outcome/schema validation. Cancellation after the raw response is saved has the same reporting gap. Record safe usage as part of response journaling before validation and retain it through terminal cleanup; distinguish unknown usage from zero. Successful-run per-step accounting passed.
+
+Live QA made 12 generation requests and 8 embedding requests: **5,155 generation input tokens, 836 generation output tokens and 279 embedding input tokens**. Independent QA metering recorded calls before dispatch and results separately from application accounting. Ten mini calls used 4,274 input/468 output tokens; two nano calls used 881 input/368 output tokens. At Microsoft's published Standard Global rates (mini USD 0.75/4.50 and nano USD 0.20/1.25 per million input/output tokens), generation alone estimates to **USD 0.0059477**, excluding embeddings, discounts, taxes and deployment-specific differences. Rates were retrieved from [Microsoft's model announcement](https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/introducing-openai%E2%80%99s-gpt-5-4-mini-and-gpt-5-4-nano-for-low-latency-ai/4500569); the actual Azure bill/deployment pricing was not inspected. Embedding usage is reported rather than assigned an unverified price.
+
+The QA-only guard reserved USD 1.109589 in total using deliberately conservative byte-based input bounds plus output limits at USD 20/M generation tokens and USD 1/M embedding tokens, with a USD 4.50 dispatch cutoff under the authorized USD 5 budget. This reservation is not a billed-cost measurement or a product spending cap. Six observed end-to-end case times were 1.313–5.305 seconds; these small, differently scoped samples are not a performance benchmark.
+
+#### Verification, artifacts and disposition
+
+- `uv run --project apps/backend --locked python apps/backend/scripts/check.py`: lint, formatting, strict types and **138 tests passed**, including all 19 investigation cases.
+- `pnpm --dir apps/web check`: lint, types, **40 tests and production build passed**.
+- `check_database.py --answers-only` and `--questions-only`: passed against separate disposable databases; included real migration/checkpoint, admission, conversation, recovery and cancellation checks with synthetic models.
+- Focused local probes: `.dev/qa-s504/run_qa.py` (`setup`, `offline`, `live`, `live-search`, browser API/worker modes and `cleanup`), `extended_qa.py`, and `mutation_qa.py`. Synthetic fixtures, observed outputs and cost breakdown remain in ignored `.dev/qa-s504/results.jsonl` and `cost-estimate.json`; test account credentials are confined to ignored `state.json`. These are local QA artifacts, not product commit scope.
+- Removed this QA run's database and vector generations, closed its browser tab and stopped its API/frontend. No development data or credentials were changed. No staging, commit, push, PR update or merge performed.
+
+Recommendation: fix QA-01 and QA-02 with focused regression tests, then rerun the affected persistence/cancellation/source-deletion cases before marking ready. Keep publication in draft while those defects remain; live AWS compatibility remains explicitly unverified. The incomplete comparison is a quality case to retain for Stage 6 rather than a reason to select a different model from one sample. Commit this QA record with the reviewed feature or separately as `docs(qa): record saved-source investigation validation`; this paragraph is a recommendation, not Git authorization.
 
 ## S5-01/02 implementation
 
