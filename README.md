@@ -10,9 +10,12 @@ After the first-time setup below, start the frontend, API, storage and all worke
 
 ```powershell
 .\dev.ps1 -AllowPaidModels
+# Or run one component in its own terminal:
+.\dev.ps1 -Service frontend
+.\dev.ps1 -Service backend
 ```
 
-This installs locked dependencies, applies local migrations, initializes checkpoints and starts the application. Queued indexing/questions can incur Azure charges. Ctrl+C stops its application processes; storage containers stay running. Use `.\dev.ps1 -Check` to check local configuration/ports without starting services or calling models. See the [single-command workflow](docs/development/local-development.md#single-command-development-windows) for prerequisites and logs.
+The launcher selects the pinned tools automatically; no manual PATH or `$uv` setup is needed. Full-app mode installs locked dependencies, applies local migrations, initializes checkpoints and starts all workers. Queued jobs can incur model-provider charges. Ctrl+C stops its application processes; storage containers stay running. Component modes install only their own dependencies and start only the selected server; manage storage/migrations/workers separately. Use `.\dev.ps1 -Check` for full configuration/port checks, or add `-Check` to a component command to verify only its tool versions. See the [single-command workflow](docs/development/local-development.md#single-command-development-windows) for prerequisites and logs.
 
 Follow the [local development guide](docs/development/local-development.md) for pinned tools, installation, startup, checks, and troubleshooting. The frontend runs at `http://localhost:3000`; API liveness is at `http://127.0.0.1:8000/api/v1/health/live`. In development, `/dev/connection` checks API/database readiness through the web origin.
 

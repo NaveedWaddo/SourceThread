@@ -9,6 +9,8 @@ pnpm --dir apps/web install --frozen-lockfile
 pnpm --dir apps/web dev
 ```
 
+On Windows, use `.\dev.ps1 -Service frontend` from the repository root to select pinned tools and run these steps automatically. See the shared guide for full-app startup.
+
 Open `http://localhost:3000`; stop with Ctrl+C. The starter page runs independently. To use `/dev/connection`, start the migrated database and API using the shared guide. Server-only `API_ORIGIN` defaults to `http://127.0.0.1:8000`; use `.env.example` as a reference if changing it, then restart Next.js. The browser calls a relative URL on its own origin.
 
 ## Verification
