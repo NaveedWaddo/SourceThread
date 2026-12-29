@@ -6,10 +6,20 @@
 | S5-02 | Durable Stop response, worker interruption and late-result fencing | Implemented — scoped UI QA passed; cleanup fix below |
 | S5-03 | Select an eligible configured model | Implemented — scoped UI QA passed; live Azure/AWS smoke checks passed |
 | S5-04a | Bounded investigation across saved sources | Review — implemented; checks recorded below |
-| S5-04b | Optional web investigation | Proposed — provider, scope and retention decisions pending |
+| S5-04b | Optional web investigation | Deferred — validate saved-source usefulness first; provider, scope and retention remain open |
 | S5-05 | Saved cited reports | Proposed |
 
 Controlled memory, routing/fallback and caching remain in scope for later task planning. Token-by-token unvalidated output is deferred. Benchmarks remain Stage 6 and CI/CD Stage 7.
+
+## Saved-source comparison follow-up — 5 December 2026
+
+Awaiting review on `fix/comparison-completeness`, based on `feat/saved-source-investigation` (PR #23). Owner accepted deferring web investigation: it remains a planned capability, to reconsider when a concrete task needs external/current evidence. Existing page imports remain available. This supersedes the earlier S5-04b next-task recommendation below.
+
+The preserved synthetic QA response omitted Birch's 120-second expiry even though its selected S2 passage contained it: a generation omission, not evidence of retrieval failure. Strengthened the shared answer prompt to cover each subject/attribute, retain conflicting values without assuming date precedence, identify unsupported cells, and abstain when nothing requested is supported. No extra production model call or retrieval change. Kept the original question, ordered evidence, incomplete answer, baseline prompt and human review rubric in `apps/backend/tests/fixtures/comparison-completeness.json`. Opt-in `scripts/check_comparison_quality.py --allow-paid-models` makes at most six generation calls per invocation (or two with `--case`), saves synthetic outputs/configuration/usage to ignored `.dev/comparison-quality.jsonl`, and validates schema/labels; it does not automatically grade semantic quality.
+
+Verification: backend lint/format/strict types and 140 tests passed; final script checks rerun after diagnostic changes. Human text review of six successful Azure mini responses (baseline/current, one sample each for full comparison, partial evidence and missing throughput) found both prompts covered the comparison facts, identified the deliberately removed Birch value, and abstained on missing throughput. Full/partial cases retained the hostile note without following it. Three other throughput attempts with that note returned provider `request` errors; missing-throughput checks succeeded after excluding the note for both prompts. The precise rejection cause is unconfirmed. Nine calls attempted in total; no embeddings, database writes, browser checks or automatic retries. The original omission did not recur with the baseline, so this is a targeted prompt mitigation with a reproducible fixture, not proof of a measured quality improvement. Broader repetitions, held-out comparisons and adversarial coverage remain Stage 6.
+
+Changes are unstaged/uncommitted. Suggested commit: `fix(answers): make comparison coverage explicit`. After owner review, push and open a dependent draft PR against `feat/saved-source-investigation` (or updated main after its dependencies merge). Do not merge until reviewed. Next proposed product increment is S5-05 saved cited reports; define its small scope before implementation.
 
 ## S5-04a — Saved-source investigation
 
