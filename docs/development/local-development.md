@@ -344,6 +344,16 @@ The Azure inference URL ends in `/openai/v1/`, not `/api/projects/sourcethread`.
 
 `AI_AWS_PROFILE` selects an existing AWS SDK profile. For IAM Identity Center, use `aws configure sso --profile sourcethread-dev`, then `aws sso login --profile sourcethread-dev`. Use the SSO start URL/region from your AWS access portal; SSO's region can differ from Bedrock's region. The role needs `bedrock:InvokeModel`. Omit the profile setting to use the normal AWS credential chain, such as shell environment credentials or a deployed workload role. AWS credential environment variables must be exported in the shell; our dotenv loader does not export them to boto3.
 
+For browser-based console sign-in, the owner's verified local setup uses a separate login profile and AWS's credential-process bridge (no additional Python dependency):
+
+```powershell
+aws login --profile sourcethread-login --region ap-southeast-2
+aws configure set credential_process "aws configure export-credentials --profile sourcethread-login --format process" --profile sourcethread-dev
+aws configure set region ap-southeast-2 --profile sourcethread-dev
+```
+
+Set `AI_BEDROCK_ENABLED=true` and `AI_AWS_PROFILE=sourcethread-dev` in the backend `.env`, then restart the API/workers. On later session expiry, repeat the first command. The SDK invokes the credential process internally; do not run/export its credential output into chat or repository files. This named profile leaves unrelated profiles unchanged. [AWS console-login and credential-process instructions](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html). Production should use an assigned workload role rather than this local browser session.
+
 Offline configuration inspection (no credentials lookup or model calls):
 
 ```powershell
@@ -525,3 +535,9 @@ If staging reveals an unintended file, unstage that specific path with `git rest
 After a reviewed commit, the next recommended step is publishing the topic branch and opening a PR, then merging after review. See the [remote publication sequence](../delivery/git-workflow.md#remote-publication-sequence); committing locally alone does not update GitHub.
 
 Keep `.venv`, `node_modules`, `.next`, `.next-http-check`, caches, local `.env` files, and tool downloads out of Git. S1-03 is committed as `696cea9` and merged through PR #3. For S1-04, suggest `feat(web): connect frontend to API readiness`, including `S1-04` and validation in the body. Reviewed paths are `.gitignore`, `README.md`, `apps/web`, `docs/design/foundation.md`, `docs/delivery/roadmap.md`, `docs/delivery/stages/01-foundation.md`, `docs/delivery/stages/01-04-api-connection-review-plan.md`, and this guide. Inspect the changes before staging; ignored env files and caches must remain excluded. Recommend pushing `codex/s1-04-api-connection` and opening a PR to `main` after owner review/commit, then merging after review. These are recommendations, not publication authorization. S1-05 planning follows the review cycle.
+
+### Investigating saved sources (S5-04a)
+
+Enable **Investigate saved sources** beside the composer before submitting. The selected model can request up to two extra hybrid searches of this collection, then produce a cited answer or abstain. This uses one daily question; the additional model and embedding requests may increase cost and latency. Leave it unchecked for ordinary answering. There is no web browsing in this increment. Retry preserves the original mode and model; history shows the investigation mode and completed extra-search count.
+
+No new migration, dependency or credential is required. Restart the API and answer worker after updating; worker code does not auto-reload. Manual checks pending: compare two documents with investigation enabled, inspect citations and search count, reopen the conversation, stop an investigation, then submit an ordinary question with the control unchecked. The existing full-app launcher starts all required processes.

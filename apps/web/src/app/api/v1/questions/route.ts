@@ -2,7 +2,7 @@ import "server-only";
 import { access } from "@/lib/collections";
 import { requireSameOrigin } from "@/lib/auth";
 import { validateApiOrigin } from "@/lib/health/config";
-import { isModelId, isUuid } from "@/lib/questions";
+import { isModelId, isQuestionMode, isUuid } from "@/lib/questions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,8 +51,10 @@ async function forward(request: Request, mutation: boolean) {
       if (conversationId !== null && !isUuid(conversationId)) return json({ error: "Invalid conversation." }, 400);
       const modelId = "model_id" in payload ? payload.model_id : null;
       if (modelId !== null && !isModelId(modelId)) return json({ error: "Invalid model selection." }, 400);
+      const mode = "mode" in payload ? payload.mode : "answer";
+      if (!isQuestionMode(mode)) return json({ error: "Invalid question mode." }, 400);
       response = await call(`/collections/${collection}/questions`, { method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": payload.key }, body: JSON.stringify({ question: payload.question, conversation_id: conversationId, model_id: modelId }) });
+        headers: { "Content-Type": "application/json", "Idempotency-Key": payload.key }, body: JSON.stringify({ question: payload.question, conversation_id: conversationId, model_id: modelId, mode }) });
     } else if (params.get("view") === "models") {
       response = await call("/models");
     } else if (run) {

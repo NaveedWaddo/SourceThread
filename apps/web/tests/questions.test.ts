@@ -3,6 +3,14 @@ import test from "node:test";
 import { active, isRun, isHistory, isConversationPage, isModelMenu, pendingFrom } from "../src/lib/questions.ts";
 
 const id = "c6e71d09-012e-4a85-8be0-ed8ee0dc220a";
+test("investigation mode survives retry and rejects unsupported modes", () => {
+  const saved = { key: id, question: "Compare evidence", mode: "investigate" };
+  assert.deepEqual(pendingFrom(JSON.stringify(saved)), saved);
+  assert.equal(pendingFrom(JSON.stringify({ ...saved, mode: "browse" })), null);
+  assert.equal(isRun({ ...run, mode: "investigate", investigation_searches: 2 }), true);
+  assert.equal(isRun({ ...run, mode: "browse" }), false);
+  assert.equal(isRun({ ...run, investigation_searches: 3 }), false);
+});
 const run = { id, collection_id: id, conversation_id: id, question: "What?", status: "completed", phase: "complete",
   failure: null, model: "GPT-5.4 mini", answer: { outcome: "answered", parts: [{ text: "Evidence", citations: ["S1"] }] },
   citations: [{ label: "S1", passage_id: id, filename: "note.txt", body: "Evidence", page_number: null,

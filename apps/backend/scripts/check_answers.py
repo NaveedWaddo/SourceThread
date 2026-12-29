@@ -6,6 +6,7 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from check_indexing import SyntheticEmbeddings
+from check_investigation_journal import check_investigation_journal
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
@@ -140,6 +141,17 @@ def check_answers(
                 retriever = Retriever(
                     EvidenceRepository(async_engine, 10), embeddings, config, prepare
                 )
+                if not live:
+                    await check_investigation_journal(
+                        client,
+                        engine,
+                        async_engine,
+                        retriever,
+                        saver,
+                        root,
+                        owner,
+                        UUID(source.json()["id"]),
+                    )
                 first = submit()
                 assert await process_one(async_engine, retriever, generator, saver)
                 result = read(first)
