@@ -30,6 +30,22 @@ class Account(Base):
     # Retain historical identity mappings for existing collection owners.
     issuer: Mapped[str | None] = mapped_column(String(512))
     subject: Mapped[str | None] = mapped_column(String(255))
+    memory_enabled: Mapped[bool] = mapped_column(server_default=text("false"))
+    memory_revision: Mapped[UUID | None]
+
+
+class MemoryNote(Base):
+    __tablename__ = "memory_notes"
+    __table_args__ = (
+        Index("ix_memory_notes_owner_id", "owner_id", "id"),
+        CheckConstraint("kind IN ('preference','background')", name="ck_memory_notes_kind"),
+        CheckConstraint("length(btrim(body)) > 0", name="ck_memory_notes_body"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("app.accounts.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(16))
+    body: Mapped[str] = mapped_column(String(240))
 
 
 class Credential(Base):

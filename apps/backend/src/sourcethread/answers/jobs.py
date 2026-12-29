@@ -21,6 +21,9 @@ class Execution(BaseModel):
     workflow: str = WORKFLOW
     model: ModelEntry
     context_run_ids: list[UUID] = Field(default_factory=list, max_length=3)
+    # Keep only a consent/version marker in the journal. Never snapshot note bodies.
+    memory_revision: UUID | None = None
+    memory_used: bool = False
     retrieved: bool = False
     generation_id: UUID | None = None
     revision: int | None = None

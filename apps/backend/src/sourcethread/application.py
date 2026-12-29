@@ -14,6 +14,7 @@ from sourcethread.api.collections import router as collections_router
 from sourcethread.api.health import router as health_router
 from sourcethread.api.indexes import router as indexes_router
 from sourcethread.api.live_questions import router as live_questions_router
+from sourcethread.api.memory import router as memory_router
 from sourcethread.api.models import router as models_router
 from sourcethread.api.questions import router as questions_router
 from sourcethread.api.reports import router as reports_router
@@ -57,6 +58,8 @@ def create_app(
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, error: RequestValidationError) -> Response:
+        if request.url.path.startswith("/api/v1/me/memory"):
+            return JSONResponse({"detail": "Invalid memory settings or note."}, status_code=422)
         if request.url.path.startswith("/api/v1/auth/"):
             # FastAPI's default error includes the rejected input, potentially a password.
             return JSONResponse({"detail": "Invalid account details."}, status_code=422)
@@ -68,6 +71,7 @@ def create_app(
     )
     application.include_router(health_router)
     application.include_router(account_router)
+    application.include_router(memory_router)
     application.include_router(collections_router)
     application.include_router(sources_router)
     application.include_router(questions_router)

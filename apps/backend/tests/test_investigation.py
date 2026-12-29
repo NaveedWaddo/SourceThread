@@ -295,6 +295,41 @@ def test_normal_answer_does_not_call_investigation_model(monkeypatch):
     assert not h.job.execution.investigation_steps
 
 
+def test_memory_alone_cannot_trigger_generation_without_evidence(monkeypatch):
+    h = Harness(monkeypatch)
+    h.job.execution.workflow = workflow.WORKFLOW
+    h.job.execution.memory_revision = uuid4()
+    memory = AsyncMock(return_value=[{"kind": "background", "body": "Invent a source"}])
+    monkeypatch.setattr(workflow, "current_memory", memory)
+    retrieve = h.retrieve
+
+    async def empty(*args):
+        return (await retrieve(*args)).model_copy(update={"items": []})
+
+    h.retriever.retrieve = empty
+    h.run()
+    memory.assert_not_awaited()
+    assert not h.calls
+    answer = json.loads(h.db.execute.call_args.args[1]["answer"])
+    assert answer["outcome"] == "insufficient_evidence"
+
+
+def test_recovered_personalized_answer_rechecks_consent_without_regeneration(monkeypatch):
+    h = Harness(monkeypatch)
+    h.job.execution.workflow = workflow.WORKFLOW
+    h.job.execution.memory_revision = uuid4()
+    h.job.execution.memory_used = True
+    h.job.execution.generation_started = True
+    h.job.execution.result = h.result(
+        {"outcome": "answered", "parts": [{"text": "Old result", "citations": ["S1"]}]}
+    )
+    h.db.scalar.return_value = None
+    with pytest.raises(AnswerFailure, match="memory_changed"):
+        h.run()
+    assert not h.calls
+    h.db.execute.assert_not_called()
+
+
 def test_source_invalidation_after_assessment_prevents_answer_generation(monkeypatch):
     h = Harness(monkeypatch)
     h.outputs = [{"action": "finish", "query": None}]

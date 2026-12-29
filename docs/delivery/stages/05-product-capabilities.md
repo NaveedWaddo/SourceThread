@@ -8,8 +8,48 @@
 | S5-04a | Bounded investigation across saved sources | Review — implemented; checks recorded below |
 | S5-04b | Optional web investigation | Deferred — validate saved-source usefulness first; provider, scope and retention remain open |
 | S5-05 | Saved cited reports | Review — Unicode fix script-verified; Unicode UI recheck and final browser deletion pending |
+| S5-06a | Account memory storage, consent and note API | Awaiting review |
+| S5-06b | Memory settings, editing, deletion and answer indicator | Awaiting review — manual UI checks pending |
+| S5-06c | Apply account notes during final answer generation | Awaiting review |
+| S5-06d | Verify isolation, personalization inputs, deletion and grounding | Scripted checks passed — live model behavior unmeasured |
 
-Controlled memory, routing/fallback and caching remain in scope for later task planning. Token-by-token unvalidated output is deferred. Benchmarks remain Stage 6 and CI/CD Stage 7.
+Automatic memory extraction, semantic recall, routing/fallback and caching remain later options. Token-by-token unvalidated output is deferred. Benchmarks remain Stage 6 and CI/CD Stage 7.
+
+## S5-06a–d — Controlled memory
+
+On `feat/controlled-memory` from [saved reports PR #25](https://github.com/NaveedWaddo/SourceThread/pull/25). Account memory starts off. Users can manage six preference/background notes of up to 240 Unicode code points each. Enabling sends the notes only in the final answer request. ADR-006 describes consent checks and retention. Migration `0015_controlled_memory` applied to the local development database, with schema agreement, readiness and zero opted-in accounts verified.
+
+Backend lint, formatting, strict typing and 151 tests passed. Frontend lint, types, 55 tests and production build passed. Disposable PostgreSQL/Chroma `check_database.py --answers-only` passed with synthetic models, including concurrent limits, account separation, cross-chat context, edit/delete before dispatch, opt-out during generation, citation rejection, journal/checkpoint inspection and the existing investigation and answer regressions. No paid calls or browser automation. Check the [manual flow](../../development/local-development.md#controlled-memory-s5-06) before merge. These checks establish request contents and publication rules. Live personalization, instruction resistance and quality remain unmeasured.
+
+The owner authorized publishing `feat(memory): add opt-in account notes for cited answers` as a dependent draft PR against `feat/saved-cited-reports` while #25 is open. Merge remains pending review. Review scope follows.
+
+```text
+apps/backend/migrations/versions/0015_controlled_memory.py
+apps/backend/scripts/check_answers.py
+apps/backend/scripts/check_database.py
+apps/backend/scripts/check_memory.py
+apps/backend/src/sourcethread/answers/context.py
+apps/backend/src/sourcethread/answers/failures.py
+apps/backend/src/sourcethread/answers/jobs.py
+apps/backend/src/sourcethread/answers/workflow.py
+apps/backend/src/sourcethread/api/memory.py
+apps/backend/src/sourcethread/api/questions.py
+apps/backend/src/sourcethread/application.py
+apps/backend/src/sourcethread/db/models.py
+apps/backend/tests/test_investigation.py
+apps/web/src/app/collections/page.tsx
+apps/web/src/app/collections/run-answer.tsx
+apps/web/src/app/memory/actions.ts
+apps/web/src/app/memory/page.tsx
+apps/web/src/lib/memory-api.ts
+apps/web/src/lib/memory.ts
+apps/web/src/lib/questions.ts
+apps/web/tests/memory.test.ts
+docs/decisions/0006-cited-answer-execution.md
+docs/delivery/roadmap.md
+docs/delivery/stages/05-product-capabilities.md
+docs/development/local-development.md
+```
 
 ## S5-05 — Save existing cited answers, 5 December 2026
 
