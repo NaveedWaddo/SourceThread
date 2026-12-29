@@ -81,4 +81,4 @@ Completed preparation: product brief, high-level PRD, user journeys, proposed ar
 
 Accounts and private collections merged in PR #8. CI/CD is deferred to Stage 7. Stage 4 is integrated; Stage 5 is in progress and Stages 6–7 remain planned.
 
-Next, review the saved-source comparison follow-up, then scope S5-05 saved cited reports. S5-04b web investigation is deferred until a concrete user task needs external/current evidence. Controlled memory, routing/fallback and caching remain later increments. See the [Stage 5 tracker](stages/05-product-capabilities.md) for current checks, limitations and publication dependencies.
+Next, review the saved-report draft against PR #24 and finish the Unicode and delete-button UI checks. Controlled memory is proposed for planning next. S5-04b web investigation is deferred until a concrete user task needs external/current evidence. Longer report generation, routing/fallback and caching remain later increments. See the [Stage 5 tracker](stages/05-product-capabilities.md) for checks and publication dependencies.

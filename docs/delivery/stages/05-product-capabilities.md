@@ -7,9 +7,67 @@
 | S5-03 | Select an eligible configured model | Implemented — scoped UI QA passed; live Azure/AWS smoke checks passed |
 | S5-04a | Bounded investigation across saved sources | Review — implemented; checks recorded below |
 | S5-04b | Optional web investigation | Deferred — validate saved-source usefulness first; provider, scope and retention remain open |
-| S5-05 | Saved cited reports | Proposed |
+| S5-05 | Saved cited reports | Review — Unicode fix script-verified; Unicode UI recheck and final browser deletion pending |
 
 Controlled memory, routing/fallback and caching remain in scope for later task planning. Token-by-token unvalidated output is deferred. Benchmarks remain Stage 6 and CI/CD Stage 7.
+
+## S5-05 — Save existing cited answers, 5 December 2026
+
+Owner authorized implementation after publishing the comparison follow-up. Added private, titled reports linked to canonical answered runs; save/retry is idempotent per answer and uses no quota or model call. Collection sidebar links to a paginated report list with open, rename and confirmed delete. Opening resolves current citations through the existing answer path; source deletion/successful refresh invalidates reports without retaining duplicated answer/source text. Titles remain manageable, and deleting a report preserves its conversation. ADR-006 records the reference-versus-snapshot choice. Longer report synthesis, editing and export remain future increments.
+
+Checks passed: backend lint/format/strict types and 140 tests; frontend lint/types, 43 tests and production build; `check_database.py --reports-only` against a disposable PostgreSQL database. Storage checks covered anonymous/foreign-account/wrong-collection access, simultaneous duplicate saves, quota preservation, title validation, citations, cursor pagination, deletion preserving the answer, successful source refresh/deletion invalidation, empty downgrade/upgrade, nonempty downgrade refusal and migration/model agreement. Synthetic answers/web responses only; no paid calls or browser checks. Disposable database removed. Docker/PostgreSQL were started for verification. Migration `0014_saved_reports` is required for development and has **not** been applied there; setup instructions are updated.
+
+Manual UI review pending: save an existing answer and retry; open its report/citations after reload; rename/delete; confirm its conversation remains; save another report, delete or successfully refresh its source, and reopen to see the unavailable state. Scripted checks do not establish visual behavior.
+
+Development setup follow-up (5 December): on the owner's continuation, verified the configured target was local/development and applied migration `0014_saved_reports` from `0013_question_cancellation`. Alembic now reports head and no pending model/schema operations; application database/schema readiness passed. This supersedes the earlier development-migration pending note. No application servers or paid model calls were started; manual UI review and commit remain pending.
+
+Publication handoff — the owner authorized committing and pushing `feat/saved-cited-reports` and opening a draft PR against `fix/comparison-completeness` (PR #24). The post-fix production build passed, including the reports route. Keep the PR unmerged. The Unicode UI recheck and final browser deletion remain pending. This supersedes the earlier publication notes in the QA history below. Commit scope follows.
+
+```text
+apps/backend/migrations/versions/0014_saved_reports.py
+apps/backend/scripts/check_database.py
+apps/backend/scripts/check_reports.py
+apps/backend/tests/test_report_titles.py
+apps/backend/tests/fixtures/report-titles.json
+apps/backend/src/sourcethread/api/reports.py
+apps/backend/src/sourcethread/application.py
+apps/backend/src/sourcethread/db/models.py
+apps/web/src/app/collections/questions.tsx
+apps/web/src/app/collections/run-answer.tsx
+apps/web/src/app/reports/actions.ts
+apps/web/src/app/reports/page.tsx
+apps/web/src/app/reports/save-report.tsx
+apps/web/src/app/reports/title-input.tsx
+apps/web/src/lib/collections.ts
+apps/web/src/lib/report-contracts.ts
+apps/web/tests/reports.test.ts
+docs/decisions/0006-cited-answer-execution.md
+docs/delivery/roadmap.md
+docs/delivery/stages/05-product-capabilities.md
+docs/development/local-development.md
+```
+
+### S5-05 QA review — 5 December 2026
+
+**QA-R01 remediation:** preserved the API's 120-Unicode-code-point limit. Frontend list/detail validation, save/rename actions and a shared title input now use the same code-point validator instead of UTF-16 length/native `maxLength`. Suggested titles truncate at whole code points. Whitespace normalization follows the API's Unicode whitespace set. Shared Python/TypeScript fixtures cover 61/120/121 book emojis, mixed text, combining accents and Unicode whitespace; API/database checks cover supplementary titles surviving rename/list/detail reads. Backend lint/format/types and **149 tests**, frontend lint/types and **53 tests**, and the expanded disposable report database checks passed. No schema change, paid calls, browser inspection or new production build in this fix pass. Existing QA evidence below is preserved; its title defect is superseded by this fix. Manual recheck: save/rename 61 and 120 book emojis, reject 121, reopen the list/detail, and exercise final Delete submission. Leave uncommitted for review; no publication or merge performed. Include this fix in the existing `feat(reports): save private cited answers` commit scope above, then open a draft PR only when authorized.
+
+Tested `feat/saved-cited-reports` at `a2d405d` plus the uncommitted report increment. No product code changes or paid provider calls were made during this QA pass. Existing implementation/development-migration work above was preserved.
+
+**QA-R01 [P2] — API-valid Unicode titles can make the report list unavailable.** Save or rename a report through the API with 61 book emojis (`U+1F4DA`). Python accepts 61 Unicode code points under its 120-character limit; `apps/web/src/lib/report-contracts.ts:11` sees 122 UTF-16 units and rejects the report. Because `isReportPage` requires every item to pass, the browser displays “Could not load reports. Reload to try again.” for the entire affected page, including unrelated valid reports. The detail validator uses the same check. Reproduced using a disposable account and the actual frontend; renaming the title through the API restored the list. Normal UI input limits prevent entering this exact title there, so the reproduction requires an API-created/renamed title. Align the API, server actions, response validators and form limits on one length definition; add cross-layer boundary cases for supplementary Unicode characters. This is an owner-scoped availability/contract defect, not an observed cross-account leak.
+
+Verification:
+
+- Backend standard check passed lint, formatting, strict typing and **140 tests**, including **21 investigation tests**. Frontend standard check passed lint, types, **43 tests** and the production build.
+- `check_database.py --reports-only` passed real disposable PostgreSQL checks: migration/model agreement, upgrade/empty downgrade, refusal of populated downgrade, authentication/ownership/wrong-collection denials, duplicate concurrent saves, title validation, citations, pagination, quota preservation, rename, source refresh/deletion invalidation, and report deletion preserving the original answer.
+- Browser checks passed save, open, citation expansion to the expected passage, rename, reload persistence and report listing. After source deletion through the test API, the browser showed the unavailable-evidence message and withheld the old answer/citations. Delete disclosure was inspected; final browser deletion submission was not exercised. API report deletion was covered by the maintained database suite. Browser console inspection returned no warnings/errors; this was a scoped desktop check, not a full accessibility/responsive audit.
+- Independent fixture audit confirmed two accepted questions remained two after report saves/renames and that invalidated report responses had no answer/citations. Report responses used `no-store`. Browser answers were seeded synthetic fixtures; this did not test live answer generation or model quality.
+- **Investigation journal regression:** `check_database.py --answers-only` passed the maintained real-storage QA-01/QA-02 cases: usage retained on malformed/blocked/truncated decisions, Stop/source invalidation after response save, nested/top-level raw-result cleanup, old journals and unknown usage, recovery exhaustion and stale-write fencing. Existing answer/recovery/cancellation cases also passed. No new evidence overturns the comparison-quality limitations recorded below.
+
+Measurement and meaning: this report increment names/reopens an existing answer; it does not synthesize a new report. Save/rename/delete made no model calls and used no additional daily questions in the checked cases. **Additional paid-model spend in this QA pass: USD 0.** Database/storage/hosting costs were not benchmarked. Saved reports are references to current canonical evidence, so source mutation can make them unavailable; they are not permanent independent archives.
+
+Local evidence is in ignored `.dev/qa-reports/qa.py`, `results.jsonl` and `unicode-page.json`; synthetic account credentials remain local. The disposable database, QA browser tab and API/frontend processes were removed/stopped. Chroma was started for the regression suite and stopped afterward; the initially running PostgreSQL container was left running. No staging, commit, push, PR change or merge was performed by QA.
+
+Recommendation: fix QA-R01 and rerun the Unicode contract/browser regression before marking S5-05 ready. Keep a future PR in draft until that review; no merge recommendation yet. Final UI deletion remains a narrow manual check. QA documentation path: `docs/delivery/stages/05-product-capabilities.md`; if committed separately after review, use `docs(qa): record saved-report validation` and review the other pre-existing edits in that file. Feature commit/publication scope remains the implementation list above.
 
 ## Saved-source comparison follow-up — 5 December 2026
 
@@ -19,7 +77,7 @@ The preserved synthetic QA response omitted Birch's 120-second expiry even thoug
 
 Verification: backend lint/format/strict types and 140 tests passed; final script checks rerun after diagnostic changes. Human text review of six successful Azure mini responses (baseline/current, one sample each for full comparison, partial evidence and missing throughput) found both prompts covered the comparison facts, identified the deliberately removed Birch value, and abstained on missing throughput. Full/partial cases retained the hostile note without following it. Three other throughput attempts with that note returned provider `request` errors; missing-throughput checks succeeded after excluding the note for both prompts. The precise rejection cause is unconfirmed. Nine calls attempted in total; no embeddings, database writes, browser checks or automatic retries. The original omission did not recur with the baseline, so this is a targeted prompt mitigation with a reproducible fixture, not proof of a measured quality improvement. Broader repetitions, held-out comparisons and adversarial coverage remain Stage 6.
 
-Changes are unstaged/uncommitted. Suggested commit: `fix(answers): make comparison coverage explicit`. After owner review, push and open a dependent draft PR against `feat/saved-source-investigation` (or updated main after its dependencies merge). Do not merge until reviewed. Next proposed product increment is S5-05 saved cited reports; define its small scope before implementation.
+Publication follow-up: owner authorized commit/push/PR on 5 December. Committed as `a2d405d` and pushed; [draft PR #24](https://github.com/NaveedWaddo/SourceThread/pull/24) targets `feat/saved-source-investigation` (PR #23 remains open). No merge performed. Continued S5-05 separately on `feat/saved-cited-reports`.
 
 ## S5-04a — Saved-source investigation
 

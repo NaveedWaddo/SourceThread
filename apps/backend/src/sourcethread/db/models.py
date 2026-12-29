@@ -143,6 +143,21 @@ class QuestionRun(Base):
     answer: Mapped[dict[str, object] | None] = mapped_column(JSONB)
 
 
+class SavedReport(Base):
+    __tablename__ = "saved_reports"
+    __table_args__ = (CheckConstraint("length(btrim(title)) > 0", name="ck_saved_reports_title"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
+    # The run owns the immutable answer and scope; never retain a second stale copy.
+    run_id: Mapped[UUID] = mapped_column(
+        ForeignKey("app.question_runs.id", ondelete="CASCADE"), unique=True
+    )
+    title: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("clock_timestamp()")
+    )
+
+
 class Source(Base):
     __tablename__ = "sources"
     __table_args__ = (

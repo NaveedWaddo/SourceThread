@@ -22,6 +22,7 @@ from check_answers import check_answers
 from check_conversations import check_conversations
 from check_indexing import check_indexing
 from check_question_admission import check_questions
+from check_reports import check_reports
 from check_retrieval_live import check_retrieval_live
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
@@ -352,6 +353,7 @@ def verify(
     indexing_only: bool = False,
     live_retrieval: bool = False,
     answers_only: bool = False,
+    reports_only: bool = False,
     live_answers: bool = False,
     live_conversations: bool = False,
 ) -> None:
@@ -384,6 +386,15 @@ def verify(
         patch("sourcethread.api.models.load_model_settings", return_value=model_settings),
         TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
     ):
+        if reports_only:
+            migration(["upgrade", "head"], env)
+            migration(["check"], env)
+            migration(["downgrade", "0013_question_cancellation"], env)
+            migration(["upgrade", "head"], env)
+            check_reports(client, target)
+            migration(["downgrade", "0013_question_cancellation"], env, succeeds=False)
+            migration(["check"], env)
+            return
         if answers_only or live_answers or live_conversations:
             print("[database] Answer execution in a disposable database", flush=True)
             migration(["upgrade", "head"], env)
@@ -547,6 +558,9 @@ def verify(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--reports-only", action="store_true", help="Check private saved reports offline."
+    )
+    parser.add_argument(
         "--live-conversations",
         action="store_true",
         help="BILLABLE: one indexing batch, two queries and two generations with context.",
@@ -608,6 +622,7 @@ def main() -> int:
             indexing_only=args.indexing_only,
             live_retrieval=args.live_retrieval,
             answers_only=args.answers_only,
+            reports_only=args.reports_only,
             live_answers=args.live_answers,
             live_conversations=args.live_conversations,
         )
