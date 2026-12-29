@@ -1,6 +1,8 @@
 "use client";
 
 import type { Run } from "@/lib/questions";
+import Link from "next/link";
+import { SaveReport } from "../reports/save-report";
 
 const phases: Record<string, string> = {
   queued: "Waiting for processing…", retrieving: "Finding relevant sources…",
@@ -9,7 +11,7 @@ const phases: Record<string, string> = {
   complete: "Answer ready", failed: "Question failed", cancelled: "Response stopped",
 };
 
-export function RunAnswer({ run, onReuse, onDocuments }: { run: Run; onReuse?: () => void; onDocuments: () => void }) {
+export function RunAnswer({ run, onReuse, onDocuments, subject }: { run: Run; onReuse?: () => void; onDocuments?: () => void; subject?: string }) {
   return <article className="mx-auto mb-8 max-w-3xl space-y-5" aria-live="polite">
     <div className="flex justify-end"><div className="max-w-[88%] rounded-2xl rounded-tr-sm bg-emerald-900 px-4 py-3 text-white">
       <p className="mb-1 text-[11px] font-medium text-emerald-200">You</p>
@@ -23,10 +25,11 @@ export function RunAnswer({ run, onReuse, onDocuments }: { run: Run; onReuse?: (
     {run.status === "cancelled" && <p className="mt-3">You stopped this response. No answer was published. This question still counts toward your daily allowance.</p>}
     {(run.status === "failed" || run.status === "cancelled") && <div className="mt-3 text-sm">
       <div className="flex flex-wrap gap-4">
-        <button type="button" disabled={!onReuse} onClick={onReuse} className="underline disabled:opacity-50">Use question again</button>
-        <button type="button" onClick={onDocuments} className="underline">View documents</button>
+        {(onReuse || onDocuments) && <button type="button" disabled={!onReuse} onClick={onReuse} className="underline disabled:opacity-50">Use question again</button>}
+        {onDocuments ? <button type="button" onClick={onDocuments} className="underline">View documents</button>
+          : <Link href={`/collections?open=${run.collection_id}`} className="underline">View collection</Link>}
       </div>
-      <p className="mt-2 text-xs text-stone-500">This fills the composer for review. Submitting it uses another question from your daily allowance.</p>
+      {(onReuse || onDocuments) && <p className="mt-2 text-xs text-stone-500">This fills the composer for review. Submitting it uses another question from your daily allowance.</p>}
     </div>}
     {run.answer?.outcome === "insufficient_evidence" && <p className="mt-3">The saved sources do not provide enough evidence to answer this question. Add relevant sources or ask a more specific question.</p>}
     {run.answer?.parts.map((part, index) => <p key={index} className="mt-3 whitespace-pre-wrap break-words text-sm leading-7">{part.text}{" "}
@@ -40,6 +43,7 @@ export function RunAnswer({ run, onReuse, onDocuments }: { run: Run; onReuse?: (
       </details>)}
     </div>}
     {run.model && <p className="mt-4 text-xs text-stone-600">{run.generated && run.answer ? "Generated with" : "Selected model:"} {run.model}{run.provider ? ` · ${run.provider === "bedrock" ? "AWS" : "Azure"}` : ""}.{run.answer ? " Check the cited passages for accuracy." : ""}</p>}
+    {subject && run.status === "completed" && run.answer?.outcome === "answered" && <SaveReport subject={subject} collection={run.collection_id} run={run.id} question={run.question} />}
     </div></div>
   </article>;
 }

@@ -1,0 +1,11 @@
+[
+  {"name":"QA 61 book emojis", "unit":"📚", "repeat":61, "accepted":true},
+  {"name":"120 book emojis", "unit":"📚", "repeat":120, "accepted":true},
+  {"name":"121 book emojis", "unit":"📚", "repeat":121, "accepted":false},
+  {"name":"mixed at limit", "unit":"A📚", "repeat":60, "accepted":true},
+  {"name":"mixed over limit", "unit":"A📚", "repeat":61, "accepted":false},
+  {"name":"combining accents count separately", "unit":"é", "repeat":60, "accepted":true},
+  {"name":"combining accents over limit", "unit":"é", "repeat":61, "accepted":false},
+  {"name":"Unicode whitespace empty", "unit":"\u0085", "repeat":1, "accepted":false},
+  {"name":"BOM is not stripped by API", "unit":"\ufeff", "repeat":1, "accepted":true}
+]

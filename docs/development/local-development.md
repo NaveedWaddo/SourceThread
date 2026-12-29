@@ -541,3 +541,16 @@ Keep `.venv`, `node_modules`, `.next`, `.next-http-check`, caches, local `.env` 
 Enable **Investigate saved sources** beside the composer before submitting. The selected model can request up to two extra hybrid searches of this collection, then produce a cited answer or abstain. This uses one daily question; the additional model and embedding requests may increase cost and latency. Leave it unchecked for ordinary answering. There is no web browsing in this increment. Retry preserves the original mode and model; history shows the investigation mode and completed extra-search count.
 
 No new migration, dependency or credential is required. Restart the API and answer worker after updating; worker code does not auto-reload. Manual checks pending: compare two documents with investigation enabled, inspect citations and search count, reopen the conversation, stop an investigation, then submit an ordinary question with the control unchecked. The existing full-app launcher starts all required processes.
+
+### Saved cited reports (S5-05, first increment)
+
+Apply migration `0014_saved_reports` before starting the updated API. The full-app launcher applies migrations; for separate startup, run from the repository root:
+
+```powershell
+$uv = "$env:LOCALAPPDATA\SourceThread\tools\uv-0.13.7\uv.exe"
+& $uv run --project apps/backend --locked alembic -c apps/backend/alembic.ini upgrade head
+```
+
+Open an answered question and choose **Save as report**, then use **Saved reports** in the collection sidebar to open, rename or delete it. Saving makes no model call and consumes no question allowance. Reports use the original answer/citations; deleting or successfully refreshing a used source invalidates them on reload. Deleting a report keeps the conversation. No editing, export or longer report generation is included yet.
+
+Focused offline check: `& $uv run --project apps/backend --locked python apps/backend/scripts/check_database.py --reports-only` (Docker/PostgreSQL required; disposable database, synthetic answers, no paid calls). Manual UI checks pending: save/retry, inspect citations, reopen after reload, rename/delete, verify the conversation remains, and refresh/delete a used source then reopen its report. Local migration status is recorded in the Stage 5 tracker; other developer databases still need the upgrade command above.

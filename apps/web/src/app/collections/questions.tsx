@@ -98,6 +98,7 @@ export function Questions({ subject, collection, name, documents, sourceVersion,
         <div className="border-b border-stone-200 p-4">
           <Link href="/collections" className="text-xs font-medium text-stone-500 hover:text-emerald-900">← All collections</Link>
           <h2 className="mt-3 break-words font-semibold">{name}</h2>
+          <Link href={`/reports?collection=${collection}`} className="mt-3 block text-sm text-emerald-900 underline">Saved reports</Link>
           <button disabled={!ready} className={button + " mt-4 w-full text-sm"} onClick={() => select(null)}>+ New conversation</button>
         </div>
         <div className="p-3">
@@ -362,7 +363,7 @@ function ConversationChat({ endpoint, subject, collection, conversation, sourceV
       <p className="mt-3 text-sm leading-relaxed text-stone-500">Ask a question about your documents, compare details, or follow an idea. Answers include sources you can inspect.</p>
     </div>}
     {history.next_before && <button onClick={() => void older()} disabled={olderBusy} className="underline">{olderBusy ? "Loading…" : "Load older questions"}</button>}
-    {[...history.items].sort((a, b) => a.id.localeCompare(b.id)).map(run => <RunAnswer key={run.id} run={run}
+    {[...history.items].sort((a, b) => a.id.localeCompare(b.id)).map(run => <RunAnswer key={run.id} run={run} subject={subject}
       onDocuments={onDocuments} onReuse={!busy && !running && !pending && loaded ? () => {
         setQuestion(run.question); setMode(run.mode ?? "answer"); if (run.model_id) setModelId(run.model_id); composer.current?.focus();
       } : undefined} />)}

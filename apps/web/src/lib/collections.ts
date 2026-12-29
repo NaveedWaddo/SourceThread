@@ -39,7 +39,8 @@ function isPage(value: unknown): value is CollectionPage {
 export async function request<T>(
   auth: Access, suffix: string, validate: (value: unknown) => value is T,
   mutation?: { method: "POST" | "PATCH"; name: string } | { method: "POST"; file: File }
-    | { method: "POST"; query: string } | { method: "POST"; url: string } | { method: "DELETE" | "POST" },
+    | { method: "POST"; query: string } | { method: "POST"; url: string }
+    | { method: "POST" | "PATCH"; title: string } | { method: "DELETE" | "POST" },
 ): Promise<Result<T>> {
   try {
     const url = new URL("/api/v1/collections" + suffix, validateApiOrigin(process.env.API_ORIGIN));
@@ -49,9 +50,9 @@ export async function request<T>(
       headers.set("Content-Type", mutation.file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "text/plain; charset=utf-8");
       headers.set("X-Filename", encodeURIComponent(mutation.file.name));
       body = mutation.file;
-    } else if (mutation && ("name" in mutation || "query" in mutation || "url" in mutation)) {
+    } else if (mutation && ("name" in mutation || "query" in mutation || "url" in mutation || "title" in mutation)) {
       headers.set("Content-Type", "application/json");
-      body = JSON.stringify("query" in mutation ? { query: mutation.query } : "url" in mutation ? { url: mutation.url } : { name: mutation.name });
+      body = JSON.stringify("title" in mutation ? { title: mutation.title } : "query" in mutation ? { query: mutation.query } : "url" in mutation ? { url: mutation.url } : { name: mutation.name });
     }
     const response = await fetch(url, {
       method: mutation?.method ?? "GET",
