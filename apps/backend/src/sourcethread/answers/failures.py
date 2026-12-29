@@ -8,7 +8,9 @@ from sourcethread.retrieval.contracts import RetrievalError
 
 
 class AnswerFailure(RuntimeError):
-    def __init__(self, code: Literal["invalid_answer", "blocked", "truncated", "unknown"]) -> None:
+    def __init__(
+        self, code: Literal["invalid_answer", "blocked", "truncated", "unknown", "memory_changed"]
+    ) -> None:
         self.code = code
         super().__init__(code)
 
@@ -16,6 +18,10 @@ class AnswerFailure(RuntimeError):
 def failure_message(error: Exception) -> str:
     if isinstance(error, AnswerFailure):
         return {
+            "memory_changed": (
+                "Your memory settings changed while the answer was being written. "
+                "The answer was discarded. You can submit a new question."
+            ),
             "invalid_answer": (
                 "The answer did not pass citation or format checks and was not saved. "
                 "You can submit the question again."

@@ -403,7 +403,7 @@ def verify(
             migration(["upgrade", "head"], env)
             # Additional offline recovery cases each make a distinct admitted question.
             if answers_only and not (live_answers or live_conversations):
-                settings.daily_question_limit = 40
+                settings.daily_question_limit = 50  # includes the offline memory cases
             check_answers(
                 client,
                 target,

@@ -170,7 +170,10 @@ export default async function CollectionsPage({ searchParams }: {
     <nav className="flex items-center justify-between py-2 text-sm">
       <Link href="/" className={link}>SourceThread</Link>
       {session.kind === "authenticated" && (
-        <form action={signOut}><button className={link}>Sign out</button></form>
+        <div className="flex items-center gap-5">
+          <Link prefetch={false} href="/memory" className={link}>Memory</Link>
+          <form action={signOut}><button className={link}>Sign out</button></form>
+        </div>
       )}
     </nav>
     <h1 className={workspace ? "sr-only" : "mb-6 mt-12 font-serif text-4xl"}>Private collections</h1>

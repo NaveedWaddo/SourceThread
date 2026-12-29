@@ -554,3 +554,9 @@ $uv = "$env:LOCALAPPDATA\SourceThread\tools\uv-0.13.7\uv.exe"
 Open an answered question and choose **Save as report**, then use **Saved reports** in the collection sidebar to open, rename or delete it. Saving makes no model call and consumes no question allowance. Reports use the original answer/citations; deleting or successfully refreshing a used source invalidates them on reload. Deleting a report keeps the conversation. No editing, export or longer report generation is included yet.
 
 Focused offline check: `& $uv run --project apps/backend --locked python apps/backend/scripts/check_database.py --reports-only` (Docker/PostgreSQL required; disposable database, synthetic answers, no paid calls). Manual UI checks pending: save/retry, inspect citations, reopen after reload, rename/delete, verify the conversation remains, and refresh/delete a used source then reopen its report. Local migration status is recorded in the Stage 5 tracker; other developer databases still need the upgrade command above.
+
+### Controlled memory (S5-06)
+
+Use the full launcher or apply `0015_controlled_memory` with the upgrade command above and restart the API and answer worker. No extra credentials or services are needed. The existing `check_database.py --answers-only` check includes memory with synthetic models and disposable data. Start PostgreSQL and Chroma first.
+
+Manual review — open **Memory** from Collections, save a preference while off, enable it, and ask a document question in a new chat. Check **Account memory included**, the answer style and citations. Edit the note, turn memory off and try a new question. The indicator should disappear while the note remains visible in settings. Delete it, reload, then confirm a second account cannot see it. Real questions use the normal allowance and provider calls.

@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from check_indexing import SyntheticEmbeddings
 from check_investigation_journal import check_investigation_journal
+from check_memory import check_memory
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
@@ -142,6 +143,9 @@ def check_answers(
                     EvidenceRepository(async_engine, 10), embeddings, config, prepare
                 )
                 if not live:
+                    await check_memory(
+                        client, engine, async_engine, retriever, saver, root, owner, other
+                    )
                     await check_investigation_journal(
                         client,
                         engine,

@@ -19,6 +19,7 @@ export function RunAnswer({ run, onReuse, onDocuments, subject }: { run: Run; on
     </div></div>
     <div className="flex justify-start"><div className="min-w-0 max-w-[96%] rounded-2xl rounded-tl-sm border border-stone-200 bg-stone-50 px-4 py-4 sm:px-5">
     <p className="text-xs font-semibold text-emerald-900">SourceThread</p>
+    {run.memory_used && run.answer && <Link href="/memory" prefetch={false} className="mt-2 inline-block text-xs text-emerald-900 underline">Account memory included</Link>}
     {run.mode === "investigate" && <p className="mt-1 text-xs text-stone-500">Saved-source investigation · {run.investigation_searches ?? 0} / 2 additional searches</p>}
     <p className="mt-2 text-xs text-stone-500" role="status">{run.status === "accepted" ? "This older question was saved before processing was enabled. Submit a new question to generate an answer." : phases[run.phase] ?? run.status}</p>
     {run.failure && <p className="mt-3" role="alert">{run.failure}</p>}

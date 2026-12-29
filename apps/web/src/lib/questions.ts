@@ -3,7 +3,7 @@ export type Part = { text: string; citations: string[] };
 export type Citation = { label: string; passage_id: string; filename: string; body: string;
   page_number: number | null; citation_url: string | null; start_line: number; end_line: number };
 export type Run = { id: string; collection_id: string; conversation_id: string; question: string; status: string; phase: string;
-  mode?: "answer" | "investigate"; investigation_searches?: number;
+  mode?: "answer" | "investigate"; investigation_searches?: number; memory_used?: boolean;
   failure: string | null; model: string | null; model_id?: string | null; provider?: string | null; generated?: boolean;
   answer: { outcome: "answered" | "insufficient_evidence"; parts: Part[] } | null; citations: Citation[] };
 export type Summary = { allowance: { remaining: number; limit: number; resets_at: string };
@@ -50,6 +50,7 @@ export function isRun(value: unknown): value is Run {
   if (value.model_id !== undefined && value.model_id !== null && !isModelId(value.model_id)) return false;
   if (value.provider !== undefined && value.provider !== null && !["azure_openai", "bedrock"].includes(String(value.provider))) return false;
   if (value.generated !== undefined && typeof value.generated !== "boolean") return false;
+  if (value.memory_used !== undefined && typeof value.memory_used !== "boolean") return false;
   if (value.mode !== undefined && !isQuestionMode(value.mode)) return false;
   if (value.investigation_searches !== undefined && (!Number.isInteger(value.investigation_searches)
     || Number(value.investigation_searches) < 0 || Number(value.investigation_searches) > 2)) return false;

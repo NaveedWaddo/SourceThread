@@ -60,6 +60,7 @@ class RunView(BaseModel):
     model_id: str | None = None
     provider: Provider | None = None
     generated: bool = False
+    memory_used: bool = False
     mode: Literal["answer", "investigate"] = "answer"
     investigation_searches: int = 0
     usage: dict[str, object] = Field(default_factory=dict)
@@ -73,6 +74,7 @@ async def view(run: QuestionRun, owner: UUID, session: Session) -> RunView:
         result.model_id = execution.model.id
         result.provider = execution.model.provider
         result.generated = "generation" in execution.usage
+        result.memory_used = execution.memory_used
         result.mode = "investigate" if execution.workflow == INVESTIGATION_WORKFLOW else "answer"
         result.investigation_searches = sum(step.searched for step in execution.investigation_steps)
         result.usage = execution.usage
@@ -152,7 +154,11 @@ async def submit_question(
 ) -> Submission:
     await require_collection(collection_id, owner, session)
     # Serialize admissions for one account. Other accounts proceed independently.
-    await session.execute(select(Account.id).where(Account.id == owner).with_for_update())
+    admission = await session.execute(
+        select(Account.memory_enabled, Account.memory_revision)
+        .where(Account.id == owner)
+        .with_for_update()
+    )
     existing = await session.scalar(
         select(QuestionRun).where(
             QuestionRun.owner_id == owner,
@@ -248,6 +254,7 @@ async def submit_question(
             .limit(3)
         )
     )
+    enabled, revision = admission.one()
     run = QuestionRun(
         conversation_id=conversation_id,
         owner_id=owner,
@@ -261,6 +268,7 @@ async def submit_question(
             workflow=INVESTIGATION_WORKFLOW if payload.mode == "investigate" else WORKFLOW,
             model=model,
             context_run_ids=list(reversed(context_ids)),
+            memory_revision=revision if enabled else None,
         ).model_dump(mode="json"),
     )
     session.add(run)
